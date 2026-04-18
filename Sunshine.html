@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Superflat World | Day/Night Cycle | Three.js</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+        }
+        /* UI Overlay */
+        .info-panel {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.65);
+            backdrop-filter: blur(8px);
+            border-radius: 16px;
+            padding: 12px 20px;
+            color: white;
+            font-family: monospace;
+            font-size: 14px;
+            border-left: 4px solid #ffaa44;
+            pointer-events: none;
+            z-index: 20;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+        .time-display {
+            font-weight: bold;
+            font-size: 18px;
+            margin-bottom: 5px;
+        }
+        .time-detail {
+            font-size: 12px;
+            opacity: 0.8;
+        }
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.55);
+            backdrop-filter: blur(4px);
+            border-radius: 12px;
+            padding: 8px 15px;
+            font-size: 12px;
+            color: #ccc;
+            font-family: monospace;
+            pointer-events: none;
+            z-index: 20;
+        }
+        .lock-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.6);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: #ffaa66;
+            font-family: monospace;
+            pointer-events: none;
+            z-index: 20;
+            backdrop-filter: blur(4px);
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="info-panel">
+        <div class="time-display" id="timeLabel">🌞 DAY</div>
+        <div class="time-detail" id="timeDetail">Sun high · Bright lighting</div>
+        <div style="font-size: 10px; margin-top: 5px;">☀️ Day/Night cycle in action</div>
+    </div>
+    <div class="lock-status" id="lockStatus">🔓 Click to Lock & Move (WASD)</div>
+    <div class="controls">
+        🎮 <strong>WASD</strong> to move &nbsp;&nbsp;|&nbsp;&nbsp; 🖱️ <strong>Mouse</strong> to look around
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // --- Setup Scene, Camera, Renderer ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a1030); // deep night base
+        scene.fog = new THREE.FogExp2(0x0a1030, 0.003); // subtle fog for depth
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true; // enable shadows
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        // --- First Person Camera & Player ---
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const player = new THREE.Object3D();
+        player.position.set(0, 1.6, 0);
+        scene.add(player);
+        camera.position.set(0, 1.6, 0);
+        player.add(camera);
+
+        // --- Mouse Look & Keyboard Controls ---
+        let mouseLocked = false;
+        let yaw = -Math.PI / 4;
+        let pitch = 0;
+        const keyState = { w: false, s: false, a: false, d: false };
+        let moveSpeed = 7.5;
+
+        function updateCameraRotation() {
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = yaw;
+            camera.rotation.x = pitch;
+        }
+        updateCameraRotation();
+
+        // Pointer lock & mouse move
+        renderer.domElement.addEventListener('click', () => {
+            if (!mouseLocked) {
+                renderer.domElement.requestPointerLock();
+            }
+        });
+
+        document.addEventListener('pointerlockchange', lockChange);
+        document.addEventListener('mozpointerlockchange', lockChange);
+
+        function lockChange() {
+            if (document.pointerLockElement === renderer.domElement) {
+                mouseLocked = true;
+                document.getElementById('lockStatus').innerHTML = '🔒 Mouse Locked | Explore the flat world';
+                document.getElementById('lockStatus').style.color = '#aaffaa';
+                document.addEventListener('mousemove', onMouseMove);
+            } else {
+                mouseLocked = false;
+                document.getElementById('lockStatus').innerHTML = '🔓 Click to Lock & Move';
+                document.getElementById('lockStatus').style.color = '#ffaa66';
+                document.removeEventListener('mousemove', onMouseMove);
+            }
+        }
+
+        function onMouseMove(e) {
+            if (!mouseLocked) return;
+            const sensitivity = 0.002;
+            yaw -= e.movementX * sensitivity;
+            pitch -= e.movementY * sensitivity;
+            pitch = Math.max(-Math.PI / 2.4, Math.min(Math.PI / 2.4, pitch));
+            updateCameraRotation();
+        }
+
+        // Keyboard event handlers
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'w') keyState.w = true;
+            if (key === 's') keyState.s = true;
+            if (key === 'a') keyState.a = true;
+            if (key === 'd') keyState.d = true;
+            if (key === 'escape' && mouseLocked) {
+                document.exitPointerLock();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'w') keyState.w = false;
+            if (key === 's') keyState.s = false;
+            if (key === 'a') keyState.a = false;
+            if (key === 'd') keyState.d = false;
+        });
+
+        function handleMovement(deltaTime) {
+            const actualSpeed = moveSpeed * deltaTime;
+            const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+            forward.y = 0;
+            forward.normalize();
+            right.y = 0;
+            right.normalize();
+            let moveDelta = new THREE.Vector3(0, 0, 0);
+            if (keyState.w) moveDelta.add(forward);
+            if (keyState.s) moveDelta.sub(forward);
+            if (keyState.d) moveDelta.add(right);
+            if (keyState.a) moveDelta.sub(right);
+            moveDelta.multiplyScalar(actualSpeed);
+            // No boundaries — infinite flat world
+            player.position.x += moveDelta.x;
+            player.position.z += moveDelta.z;
+        }
+
+        // --- SUPERFLAT WORLD: Ground & Decor ---
+        // Large grass plane (endless feeling)
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x6a9e4b, roughness: 0.85, metalness: 0.05 });
+        const groundPlane = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), groundMat);
+        groundPlane.rotation.x = -Math.PI / 2;
+        groundPlane.position.y = -0.1;
+        groundPlane.receiveShadow = true;
+        scene.add(groundPlane);
+
+        // Grid helper (gives superflat aesthetic)
+        const gridHelper = new THREE.GridHelper(500, 60, 0xcceeaa, 0x88aa55);
+        gridHelper.position.y = -0.05;
+        gridHelper.material.transparent = true;
+        gridHelper.material.opacity = 0.45;
+        scene.add(gridHelper);
+
+        // Decorative simple flowers / grass tufts (small random cylinders)
+        const grassMat = new THREE.MeshStandardMaterial({ color: 0x8bc34a });
+        for (let i = 0; i < 800; i++) {
+            const tuft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.2, 4), grassMat);
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 30 + Math.random() * 170;
+            tuft.position.x = Math.cos(angle) * radius * (Math.random() > 0.5 ? 1 : -1);
+            tuft.position.z = Math.sin(angle) * radius * (Math.random() > 0.5 ? 1 : -1);
+            tuft.position.y = -0.05;
+            tuft.castShadow = true;
+            scene.add(tuft);
+        }
+        
+        // Add some simple trees / cubes to give sense of scale
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0xb87c4f });
+        const foliageMat = new THREE.MeshStandardMaterial({ color: 0x5c9e3e });
+        for (let i = 0; i < 180; i++) {
+            const treeGroup = new THREE.Group();
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 1.2, 5), trunkMat);
+            trunk.position.y = 0.6;
+            trunk.castShadow = true;
+            const foliage = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.0, 8), foliageMat);
+            foliage.position.y = 1.25;
+            foliage.castShadow = true;
+            treeGroup.add(trunk, foliage);
+            const angle = Math.random() * Math.PI * 2;
+            const rad = 35 + Math.random() * 140;
+            treeGroup.position.x = Math.cos(angle) * rad;
+            treeGroup.position.z = Math.sin(angle) * rad;
+            treeGroup.position.y = -0.1;
+            scene.add(treeGroup);
+        }
+
+        // --- DAY / NIGHT CYCLE SYSTEM ---
+        // Main directional light (Sun)
+        const sunLight = new THREE.DirectionalLight(0xfff5c0, 1.3);
+        sunLight.position.set(30, 25, 20);
+        sunLight.castShadow = true;
+        sunLight.receiveShadow = false;
+        sunLight.shadow.mapSize.width = 1024;
+        sunLight.shadow.mapSize.height = 1024;
+        sunLight.shadow.camera.near = 0.5;
+        sunLight.shadow.camera.far = 60;
+        sunLight.shadow.camera.left = -15;
+        sunLight.shadow.camera.right = 15;
+        sunLight.shadow.camera.top = 15;
+        sunLight.shadow.camera.bottom = -15;
+        scene.add(sunLight);
+        
+        // Ambient light (intensity will vary with day/night)
+        const ambientLight = new THREE.AmbientLight(0x404060, 0.5);
+        scene.add(ambientLight);
+        
+        // Fill light for subtle night illumination
+        const fillLight = new THREE.PointLight(0x4466aa, 0.2);
+        fillLight.position.set(0, 5, 0);
+        scene.add(fillLight);
+        
+        // Optional: a simple glowing orb to represent sun (visual)
+        const sunSphereMat = new THREE.MeshStandardMaterial({ color: 0xffaa66, emissive: 0xff4422, emissiveIntensity: 0.6 });
+        const sunSphere = new THREE.Mesh(new THREE.SphereGeometry(1.2, 32, 32), sunSphereMat);
+        scene.add(sunSphere);
+        
+        // Stars particle system (appears at night)
+        const starCount = 1800;
+        const starGeometry = new THREE.BufferGeometry();
+        const starPositions = new Float32Array(starCount * 3);
+        for (let i = 0; i < starCount; i++) {
+            starPositions[i*3] = (Math.random() - 0.5) * 500;
+            starPositions[i*3+1] = (Math.random() - 0.5) * 80 + 20;
+            starPositions[i*3+2] = (Math.random() - 0.5) * 400 - 100;
+        }
+        starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+        const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.2, transparent: true, opacity: 0 });
+        const stars = new THREE.Points(starGeometry, starMaterial);
+        scene.add(stars);
+        
+        // Time variables for cycle (24-hour cycle, full rotation in ~40 seconds for demo but adjustable)
+        let cycleAngle = 0; // radians, 0 = noon, PI = midnight
+        let cycleSpeed = 0.0025; // speed of day/night transition (smooth)
+        
+        // UI elements
+        const timeLabelEl = document.getElementById('timeLabel');
+        const timeDetailEl = document.getElementById('timeDetail');
+        
+        function updateDayNightCycle(deltaTime) {
+            // Advance cycle angle
+            cycleAngle += cycleSpeed * deltaTime;
+            if (cycleAngle > Math.PI * 2) cycleAngle -= Math.PI * 2;
+            
+            // Sun position: rotate around Y axis and also height variation (circular orbit)
+            const radius = 38;
+            const heightVariation = 22;
+            const sunX = Math.sin(cycleAngle) * radius;
+            const sunZ = Math.cos(cycleAngle) * radius;
+            const sunY = Math.sin(cycleAngle) * heightVariation + 5; // ranges from -17 to 27, but we clamp lighting intensity based on Y height relative to horizon
+            
+            sunLight.position.set(sunX, sunY, sunZ);
+            // Also move visual sun sphere
+            sunSphere.position.set(sunX, sunY, sunZ);
+            
+            // Calculate light intensity based on sun's height (y value). Peak intensity when sunY > 12
+            let intensityFactor = Math.max(0, Math.min(1.2, (sunY + 2) / 28));
+            // Make nights darker but with moonlight feel
+            if (intensityFactor < 0.2) intensityFactor = 0.1;
+            sunLight.intensity = intensityFactor * 1.25;
+            
+            // Adjust ambient light based on time: brighter during day, dim at night
+            ambientLight.intensity = 0.35 + intensityFactor * 0.5;
+            fillLight.intensity = intensityFactor < 0.3 ? 0.35 : 0.1;
+            
+            // Change sky color gradient (simple background color interpolation)
+            const daySky = new THREE.Color(0x87CEEB);
+            const nightSky = new THREE.Color(0x0a1030);
+            const sunsetSky = new THREE.Color(0x5a3a6a);
+            let targetSky;
+            if (intensityFactor > 0.65) targetSky = daySky;
+            else if (intensityFactor < 0.25) targetSky = nightSky;
+            else targetSky = sunsetSky.clone().lerp(daySky, (intensityFactor - 0.25) * 2.5);
+            scene.background.lerp(targetSky, 0.05);
+            
+            // Adjust fog color to match sky
+            scene.fog.color = scene.background;
+            
+            // Stars visibility: appear when intensity low (night)
+            const starOpacity = Math.max(0, Math.min(0.9, (0.35 - intensityFactor) * 2.5));
+            starMaterial.opacity = starOpacity;
+            
+            // Sun sphere emissive intensity based on daylight
+            const emissiveIntensity = Math.max(0.2, intensityFactor * 1.8);
+            sunSphereMat.emissiveIntensity = emissiveIntensity;
+            
+            // Update UI text
+            let timeOfDay = "";
+            let detailMsg = "";
+            if (intensityFactor > 0.75) {
+                timeOfDay = "🌞 HIGH NOON";
+                detailMsg = "Bright sunlight · Shadows sharp";
+            } else if (intensityFactor > 0.55) {
+                timeOfDay = "☀️ DAY";
+                detailMsg = "Warm daylight · Good visibility";
+            } else if (intensityFactor > 0.35) {
+                timeOfDay = "🌅 DUSK / DAWN";
+                detailMsg = "Golden hour · Soft shadows";
+            } else if (intensityFactor > 0.15) {
+                timeOfDay = "🌙 NIGHT";
+                detailMsg = "Starlit sky · Dim lighting";
+            } else {
+                timeOfDay = "🌑 DEEP NIGHT";
+                detailMsg = "Darkness · Stars shimmer";
+            }
+            timeLabelEl.innerHTML = timeOfDay;
+            timeDetailEl.innerHTML = detailMsg + ` (cycle: ${Math.floor(intensityFactor*100)}% light)`;
+        }
+        
+        // --- Simple Clouds (optional, floating planes) ---
+        const cloudMat = new THREE.MeshStandardMaterial({ color: 0xeeeeff, transparent: true, opacity: 0.7 });
+        const clouds = [];
+        for (let i = 0; i < 40; i++) {
+            const cloudGroup = new THREE.Group();
+            const parts = 3 + Math.floor(Math.random() * 3);
+            for (let p = 0; p < parts; p++) {
+                const part = new THREE.Mesh(new THREE.SphereGeometry(0.5 + Math.random() * 0.4, 7), cloudMat);
+                part.position.set((Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.8);
+                part.castShadow = false;
+                cloudGroup.add(part);
+            }
+            cloudGroup.position.x = (Math.random() - 0.5) * 180;
+            cloudGroup.position.z = (Math.random() - 0.5) * 180;
+            cloudGroup.position.y = 18 + Math.random() * 12;
+            cloudGroup.scale.set(1.2, 0.8, 1.2);
+            scene.add(cloudGroup);
+            clouds.push(cloudGroup);
+        }
+        
+        // Animate clouds drifting
+        function animateClouds(delta) {
+            clouds.forEach(cloud => {
+                cloud.position.x += delta * 1.2;
+                if (cloud.position.x > 140) cloud.position.x = -140;
+                if (cloud.position.x < -140) cloud.position.x = 140;
+            });
+        }
+        
+        // --- Simple rotating windmill / decor (optional) add few distant objects ---
+        const windmillMat = new THREE.MeshStandardMaterial({ color: 0xbc9a6c });
+        for (let w = 0; w < 12; w++) {
+            const angleWind = Math.random() * Math.PI * 2;
+            const radWind = 70 + Math.random() * 100;
+            const xPos = Math.cos(angleWind) * radWind;
+            const zPos = Math.sin(angleWind) * radWind;
+            const base = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.8, 1.2), windmillMat);
+            base.position.set(xPos, 0.7, zPos);
+            base.castShadow = true;
+            const top = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 1.0, 6), windmillMat);
+            top.position.set(xPos, 1.6, zPos);
+            top.castShadow = true;
+            scene.add(base, top);
+        }
+        
+        // --- Animation Loop & Frame timing ---
+        let lastTime = performance.now();
+        
+        // Simple floating particles / dust motes (atmospheric)
+        const dustCount = 400;
+        const dustGeo = new THREE.BufferGeometry();
+        const dustPositions = new Float32Array(dustCount * 3);
+        for (let i = 0; i < dustCount; i++) {
+            dustPositions[i*3] = (Math.random() - 0.5) * 200;
+            dustPositions[i*3+1] = Math.random() * 5;
+            dustPositions[i*3+2] = (Math.random() - 0.5) * 200;
+        }
+        dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+        const dustMat = new THREE.PointsMaterial({ color: 0xffdd88, size: 0.05, transparent: true, opacity: 0.4 });
+        const dustSystem = new THREE.Points(dustGeo, dustMat);
+        scene.add(dustSystem);
+        
+        function animateDust() {
+            dustSystem.rotation.y += 0.002;
+        }
+        
+        // Main render loop
+        function animate() {
+            const now = performance.now();
+            let delta = Math.min(0.033, (now - lastTime) / 1000);
+            lastTime = now;
+            
+            handleMovement(delta);
+            updateDayNightCycle(delta);
+            animateClouds(delta);
+            animateDust();
+            
+            // Simple rotation for sun sphere to make it glow-like
+            sunSphere.rotation.y += 0.01;
+            
+            renderer.render(scene, camera);
+            requestAnimationFrame(animate);
+        }
+        
+        // Adjust on window resize
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // Small startup intro message in console and subtle effect
+        console.log("✨ Superflat world with Day/Night cycle active | WASD to move, mouse to look");
+        
+        // Add a simple informative floating helper (CSS2D could be heavy, but we do a small div)
+        const startMsg = document.createElement('div');
+        startMsg.style.position = 'fixed';
+        startMsg.style.bottom = '80px';
+        startMsg.style.right = '20px';
+        startMsg.style.background = 'rgba(0,0,0,0.5)';
+        startMsg.style.color = '#ccc';
+        startMsg.style.fontSize = '10px';
+        startMsg.style.padding = '5px 10px';
+        startMsg.style.borderRadius = '8px';
+        startMsg.style.fontFamily = 'monospace';
+        startMsg.innerText = '☀️ Day/Night cycle active — watch the sky change!';
+        document.body.appendChild(startMsg);
+        setTimeout(() => { startMsg.style.opacity = '0'; setTimeout(() => startMsg.remove(), 2000); }, 4000);
+        
+        animate();
+    </script>
+</body>
+</html>

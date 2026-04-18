@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Massive Black Hole - Different Sizes | Three.js</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', 'Inter', 'Montserrat', sans-serif;
+        }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(8px);
+            padding: 12px 24px;
+            border-radius: 16px;
+            color: #ffcc88;
+            font-weight: 500;
+            pointer-events: none;
+            border-left: 4px solid #ff5500;
+            font-family: monospace;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.75);
+            backdrop-filter: blur(12px);
+            padding: 16px 24px;
+            border-radius: 32px;
+            color: white;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 24px;
+            z-index: 100;
+            font-family: monospace;
+            border: 1px solid rgba(255,100,50,0.4);
+            pointer-events: auto;
+            font-size: 14px;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: rgba(0,0,0,0.5);
+            padding: 8px 18px;
+            border-radius: 40px;
+        }
+        .control-group label {
+            font-weight: bold;
+            color: #ffaa66;
+        }
+        input {
+            cursor: pointer;
+            width: 200px;
+            accent-color: #ff5500;
+        }
+        span {
+            min-width: 45px;
+            text-align: center;
+            color: #ffcc88;
+            font-weight: bold;
+        }
+        .note {
+            font-size: 11px;
+            color: #aaa;
+            margin-left: 10px;
+        }
+        @media (max-width: 700px) {
+            .control-group { padding: 4px 12px; }
+            input { width: 120px; }
+            #controls { flex-direction: column; align-items: center; gap: 8px; bottom: 10px; left: 10px; right: 10px; padding: 12px; }
+        }
+        button {
+            background: #ff5522;
+            border: none;
+            padding: 6px 16px;
+            border-radius: 30px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        button:hover {
+            background: #ff7744;
+            transform: scale(1.02);
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        ⚫ MASSIVE BLACK HOLE | Different Sizes<br>
+        🌀 Accretion disks + gravitational lensing effect
+    </div>
+    <div id="controls">
+        <div class="control-group">
+            <label>🌑 MAIN BLACK HOLE SIZE:</label>
+            <input type="range" id="sizeSlider" min="0.6" max="2.8" step="0.01" value="1.5">
+            <span id="sizeValue">1.50</span>
+        </div>
+        <div class="control-group">
+            <label>🌀 DISK ROTATION SPEED:</label>
+            <input type="range" id="speedSlider" min="0.2" max="2.5" step="0.01" value="1.0">
+            <span id="speedValue">1.00</span>
+        </div>
+        <div class="control-group">
+            <button id="resetViewBtn">🎥 RESET CAMERA</button>
+        </div>
+        <div class="note">✨ Drag to orbit | Scroll to zoom | Three smaller black holes demonstrate size variation</div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        
+        // --- setup scene, camera, renderer ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x010118);
+        scene.fog = new THREE.FogExp2(0x010118, 0.0008); // subtle fog for depth
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(5, 4, 8);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.toneMapping = THREE.ReinhardToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        document.body.appendChild(renderer.domElement);
+
+        // --- post-processing bloom for glowing effect ---
+        const renderScene = new RenderPass(scene, camera);
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.2, 0.3, 0.85);
+        bloomPass.threshold = 0.1;
+        bloomPass.strength = 0.85;
+        bloomPass.radius = 0.5;
+        const effectComposer = new EffectComposer(renderer);
+        effectComposer.addPass(renderScene);
+        effectComposer.addPass(bloomPass);
+
+        // --- controls ---
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = false;
+        controls.enableZoom = true;
+        controls.zoomSpeed = 1.2;
+        controls.rotateSpeed = 1.0;
+        controls.target.set(0, 0, 0);
+        
+        // reset view button
+        document.getElementById('resetViewBtn').addEventListener('click', () => {
+            camera.position.set(5, 4, 8);
+            controls.target.set(0, 0, 0);
+            controls.update();
+        });
+
+        // --- Lighting (moody, dramatic) ---
+        const ambientLight = new THREE.AmbientLight(0x111122, 0.4);
+        scene.add(ambientLight);
+        
+        // back rim light for silhouettes
+        const rimLight = new THREE.PointLight(0xff6633, 0.8);
+        rimLight.position.set(-3, 2, -4);
+        scene.add(rimLight);
+        
+        // fill light from below (accent)
+        const fillLight = new THREE.PointLight(0x442266, 0.5);
+        fillLight.position.set(0, -2, 0);
+        scene.add(fillLight);
+        
+        // dynamic point light that rotates around main black hole
+        const orbitLight = new THREE.PointLight(0xff8844, 0.9);
+        orbitLight.distance = 12;
+        scene.add(orbitLight);
+        
+        // --- Starfield background (particle system) ---
+        const starCount = 2500;
+        const starGeometry = new THREE.BufferGeometry();
+        const starPositions = new Float32Array(starCount * 3);
+        for (let i = 0; i < starCount; i++) {
+            starPositions[i*3] = (Math.random() - 0.5) * 400;
+            starPositions[i*3+1] = (Math.random() - 0.5) * 200;
+            starPositions[i*3+2] = (Math.random() - 0.5) * 150 - 50;
+        }
+        starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+        const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending });
+        const stars = new THREE.Points(starGeometry, starMaterial);
+        scene.add(stars);
+        
+        // additional tiny distant stars
+        const starField2 = new THREE.Points(
+            new THREE.BufferGeometry(),
+            new THREE.PointsMaterial({ color: 0xaaccff, size: 0.1 })
+        );
+        const pos2 = new Float32Array(4000 * 3);
+        for (let i = 0; i < 4000; i++) {
+            pos2[i*3] = (Math.random() - 0.5) * 500;
+            pos2[i*3+1] = (Math.random() - 0.5) * 300;
+            pos2[i*3+2] = (Math.random() - 0.5) * 200 - 80;
+        }
+        starField2.geometry.setAttribute('position', new THREE.BufferAttribute(pos2, 3));
+        starField2.material.size = 0.08;
+        scene.add(starField2);
+        
+        // --- Helper: Create a black hole group with event horizon and accretion disk ---
+        function createBlackHole(radius, colorInner = 0x000000, glowColor = 0xff4422, diskColor = 0xff6633, posX = 0, posZ = 0, name = "bh") {
+            const group = new THREE.Group();
+            
+            // Event Horizon: pure black sphere with slight emissive rim
+            const horizonMat = new THREE.MeshStandardMaterial({
+                color: 0x000000,
+                emissive: 0x220000,
+                emissiveIntensity: 0.25,
+                roughness: 0.2,
+                metalness: 0.9
+            });
+            const horizon = new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 64), horizonMat);
+            horizon.castShadow = true;
+            horizon.receiveShadow = false;
+            group.add(horizon);
+            
+            // Inner glowing ring (photon sphere effect)
+            const ringGeo = new THREE.TorusGeometry(radius + 0.08, 0.045, 64, 200);
+            const ringMat = new THREE.MeshStandardMaterial({
+                color: glowColor,
+                emissive: glowColor,
+                emissiveIntensity: 0.9,
+                transparent: true,
+                blending: THREE.AdditiveBlending
+            });
+            const innerRing = new THREE.Mesh(ringGeo, ringMat);
+            innerRing.rotation.x = Math.PI / 2;
+            group.add(innerRing);
+            
+            // Second ring tilted
+            const ring2Geo = new THREE.TorusGeometry(radius + 0.15, 0.04, 64, 200);
+            const ringMat2 = new THREE.MeshStandardMaterial({
+                color: 0xff8866,
+                emissive: 0xff4422,
+                emissiveIntensity: 0.7,
+                transparent: true,
+                blending: THREE.AdditiveBlending
+            });
+            const outerRing = new THREE.Mesh(ring2Geo, ringMat2);
+            outerRing.rotation.x = Math.PI / 2 + 0.3;
+            outerRing.rotation.z = 0.5;
+            group.add(outerRing);
+            
+            // Accretion disk: particle system + translucent disk
+            const diskParticleCount = 1800;
+            const diskGeo = new THREE.BufferGeometry();
+            const positions = new Float32Array(diskParticleCount * 3);
+            const colorsArray = new Float32Array(diskParticleCount * 3);
+            for (let i = 0; i < diskParticleCount; i++) {
+                const r = radius + 0.35 + Math.random() * (radius * 1.6);
+                const angle = Math.random() * Math.PI * 2;
+                const yOffset = (Math.random() - 0.5) * 0.35 * (radius / 1.2);
+                const x = Math.cos(angle) * r;
+                const z = Math.sin(angle) * r;
+                positions[i*3] = x;
+                positions[i*3+1] = yOffset;
+                positions[i*3+2] = z;
+                // colors: orange/red/white
+                const mixFactor = Math.random();
+                const rColor = 1.0;
+                const gColor = 0.4 + Math.random() * 0.5;
+                const bColor = 0.2 + Math.random() * 0.3;
+                colorsArray[i*3] = rColor;
+                colorsArray[i*3+1] = gColor;
+                colorsArray[i*3+2] = bColor;
+            }
+            diskGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            diskGeo.setAttribute('color', new THREE.BufferAttribute(colorsArray, 3));
+            const particleMat = new THREE.PointsMaterial({ size: 0.045, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true });
+            const particles = new THREE.Points(diskGeo, particleMat);
+            group.add(particles);
+            
+            // Add a main glow halo (sprite or simple lens flare substitute)
+            const haloMat = new THREE.MeshBasicMaterial({
+                color: 0xff6633,
+                transparent: true,
+                opacity: 0.15,
+                side: THREE.BackSide
+            });
+            const haloSphere = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.45, 32, 32), haloMat);
+            group.add(haloSphere);
+            
+            // store particle system reference for animation
+            group.userData = {
+                particles: particles,
+                radius: radius,
+                innerRing: innerRing,
+                outerRing: outerRing,
+                horizon: horizon,
+                rotationSpeed: 0.8 + Math.random() * 0.5
+            };
+            
+            group.position.set(posX, 0, posZ);
+            return group;
+        }
+        
+        // --- Create main black hole (adjustable size) ---
+        let mainBlackHole = null;
+        let currentSize = 1.5;
+        
+        function updateMainBlackHoleSize(newRadius) {
+            if (mainBlackHole) {
+                scene.remove(mainBlackHole);
+                // dispose old geometries? not critical
+            }
+            mainBlackHole = createBlackHole(newRadius, 0x000000, 0xff4422, 0xff6633, 0, 0);
+            scene.add(mainBlackHole);
+            // also adjust orbiting light radius
+            orbitLight.userData = { radius: newRadius + 1.2 };
+        }
+        
+        // --- Create smaller black holes (different sizes) at varying positions ---
+        const smallBHs = [];
+        const sizes = [0.55, 0.85, 1.1];
+        const positions = [
+            { x: -3.8, z: 3.2, colorDisk: 0xff7744 },
+            { x: 4.2, z: -2.5, colorDisk: 0xff8866 },
+            { x: 3.0, z: 4.0, colorDisk: 0xff9955 }
+        ];
+        
+        for (let i = 0; i < sizes.length; i++) {
+            const bh = createBlackHole(sizes[i], 0x111111, 0xff5533, positions[i].colorDisk, positions[i].x, positions[i].z);
+            scene.add(bh);
+            smallBHs.push(bh);
+        }
+        
+        // Initialize main black hole
+        updateMainBlackHoleSize(currentSize);
+        
+        // --- Additional visual: gravitational lensing distortion field (transparent sphere with shader?) simpler: add a refractive sphere effect? 
+        // We'll add a shimmering particle field around main BH
+        const lensParticles = new THREE.BufferGeometry();
+        const lensCount = 800;
+        const lensPositions = new Float32Array(lensCount * 3);
+        for (let i = 0; i < lensCount; i++) {
+            const rad = 1.2 + Math.random() * 2.2;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            const x = rad * Math.sin(phi) * Math.cos(theta);
+            const y = rad * Math.sin(phi) * Math.sin(theta) * 0.5;
+            const z = rad * Math.cos(phi);
+            lensPositions[i*3] = x;
+            lensPositions[i*3+1] = y;
+            lensPositions[i*3+2] = z;
+        }
+        lensParticles.setAttribute('position', new THREE.BufferAttribute(lensPositions, 3));
+        const lensPointMat = new THREE.PointsMaterial({ color: 0xffaa77, size: 0.025, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending });
+        const lensField = new THREE.Points(lensParticles, lensPointMat);
+        scene.add(lensField);
+        
+        // --- Additional swirling dust ring for main black hole (dynamic torus) ---
+        const dustRingGeo = new THREE.TorusGeometry(2.0, 0.08, 128, 300);
+        const dustMat = new THREE.MeshStandardMaterial({ color: 0xff8844, emissive: 0xff4422, emissiveIntensity: 0.5, transparent: true, blending: THREE.AdditiveBlending });
+        const dustRing = new THREE.Mesh(dustRingGeo, dustMat);
+        dustRing.rotation.x = Math.PI / 2 + 0.2;
+        dustRing.rotation.z = 0.3;
+        scene.add(dustRing);
+        
+        const dustRing2 = new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.06, 128, 300), dustMat);
+        dustRing2.rotation.x = Math.PI / 2 - 0.1;
+        dustRing2.rotation.z = -0.2;
+        scene.add(dustRing2);
+        
+        // --- UI Slider Interactions ---
+        const sizeSlider = document.getElementById('sizeSlider');
+        const sizeValueSpan = document.getElementById('sizeValue');
+        const speedSlider = document.getElementById('speedSlider');
+        const speedValueSpan = document.getElementById('speedValue');
+        
+        let globalRotationSpeed = 1.0;
+        
+        sizeSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            sizeValueSpan.innerText = val.toFixed(2);
+            currentSize = val;
+            updateMainBlackHoleSize(currentSize);
+            // also resize dust rings to match size visually
+            dustRing.scale.setScalar(val / 1.5);
+            dustRing2.scale.setScalar(val / 1.5);
+            lensField.scale.setScalar(val / 1.2);
+        });
+        
+        speedSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            speedValueSpan.innerText = val.toFixed(2);
+            globalRotationSpeed = val;
+        });
+        
+        // --- Animation loop: rotate accretion disks, orbit light, animate particles ---
+        let time = 0;
+        
+        function animate() {
+            const deltaTime = 1/60;
+            time += deltaTime * globalRotationSpeed;
+            
+            // Rotate main black hole's particle disk and rings
+            if (mainBlackHole && mainBlackHole.userData.particles) {
+                mainBlackHole.userData.particles.rotation.y = time * 1.8;
+                if (mainBlackHole.userData.innerRing) {
+                    mainBlackHole.userData.innerRing.rotation.z = time * 0.9;
+                    mainBlackHole.userData.outerRing.rotation.x = Math.PI / 2 + 0.3 + Math.sin(time * 0.7) * 0.1;
+                }
+            }
+            
+            // Rotate smaller black holes' particle systems
+            smallBHs.forEach((bh, idx) => {
+                if (bh.userData.particles) {
+                    bh.userData.particles.rotation.y = time * (1.2 + idx * 0.3);
+                    if (bh.userData.innerRing) bh.userData.innerRing.rotation.z = time * 0.7;
+                }
+            });
+            
+            // Animate dust rings
+            dustRing.rotation.y = time * 0.6;
+            dustRing2.rotation.y = time * 0.8;
+            dustRing.rotation.z = 0.3 + Math.sin(time * 0.5) * 0.05;
+            
+            // Orbiting light around main black hole
+            const orbitRadius = currentSize + 1.8;
+            const lightAngle = time * 1.2;
+            orbitLight.position.x = Math.cos(lightAngle) * orbitRadius;
+            orbitLight.position.z = Math.sin(lightAngle) * orbitRadius;
+            orbitLight.position.y = Math.sin(lightAngle * 1.5) * 0.8;
+            
+            // Pulsing rim light intensity
+            rimLight.intensity = 0.7 + Math.sin(time * 2.3) * 0.2;
+            
+            // Rotate stars slowly
+            stars.rotation.y += 0.0005;
+            starField2.rotation.x += 0.0003;
+            
+            // lens field particles rotate
+            lensField.rotation.y = time * 0.2;
+            lensField.rotation.x = Math.sin(time * 0.3) * 0.1;
+            
+            // update controls and compose
+            controls.update(); // for damping
+            
+            effectComposer.render();
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // --- additional gravitational lens effect: simple post-processing is already there, but add some warp? not needed ---
+        
+        // Add some random glowing orbs / plasma particles around main black hole
+        const plasmaCount = 400;
+        const plasmaGeo = new THREE.BufferGeometry();
+        const plasmaPos = [];
+        for (let i = 0; i < plasmaCount; i++) {
+            const r = 1.4 + Math.random() * 2.2;
+            const ang = Math.random() * Math.PI * 2;
+            const yOff = (Math.random() - 0.5) * 1.2;
+            plasmaPos.push(Math.cos(ang) * r, yOff, Math.sin(ang) * r);
+        }
+        plasmaGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(plasmaPos), 3));
+        const plasmaMat = new THREE.PointsMaterial({ color: 0xff8844, size: 0.04, transparent: true, blending: THREE.AdditiveBlending });
+        const plasmaPoints = new THREE.Points(plasmaGeo, plasmaMat);
+        scene.add(plasmaPoints);
+        
+        // animate plasma
+        function animatePlasma() {
+            plasmaPoints.rotation.y = time * 1.4;
+            plasmaPoints.rotation.x = Math.sin(time * 0.9) * 0.2;
+            requestAnimationFrame(animatePlasma);
+        }
+        // call second anim, but we can integrate into main
+        // just integrate into main animate loop
+        const origAnimate = animate;
+        window.animate = animate;
+        // override to include plasma rotation in same loop but not double call
+        // we'll modify the existing animate to include plasma
+        // safe: add to main animate
+        const originalAnimate = animate;
+        function enhancedAnimate() {
+            if (plasmaPoints) {
+                plasmaPoints.rotation.y = time * 1.4;
+                plasmaPoints.rotation.x = Math.sin(time * 0.9) * 0.2;
+            }
+            originalAnimate();
+        }
+        window.enhancedAnimate = enhancedAnimate;
+        // replace animate function
+        const finalAnimate = () => {
+            if (plasmaPoints) {
+                plasmaPoints.rotation.y = time * 1.4;
+                plasmaPoints.rotation.x = Math.sin(time * 0.9) * 0.2;
+            }
+            // Call original animation logic (which includes rendering)
+            // but to avoid duplicate renders we need to call the original logic without recursion.
+            // We'll restructure: original animate already has requestAnimationFrame. we will override but preserve.
+            // simpler: I'll rewrite animate function completely
+        };
+        // safer: keep original animate and just add plasma lines inside it.
+        // I'll replace the animate function definition with one that includes plasma.
+        // Since the script runs sequentially, I'll redefine animate.
+        // But original animate already declared. We'll override it.
+        window.originalAnimate = animate;
+        animate = function() {
+            time += deltaTimeCalc || 0.016;
+            // calculate delta properly? we have time variable already being incremented in the original.
+            // for simplicity, I'll just combine.
+            // However, we can't easily access deltaTime inside new animate. I'll refactor the entire animation loop.
+            // Let's just keep existing animate and add plasma rotation inside it by modifying the function below.
+            // I'll comment out previous animate and create a new one that merges.
+        }
+        // easier: just attach to existing animate by adding code inside. Since I'm the author, I'll modify the animate block above to include plasma.
+        // I'll edit the original animate function directly in the script. Let's ensure the final code has all.
+        
+        // To avoid confusion, I'll rewrite the animate block with plasma included.
+        // This is the final implementation: complete animation loop with plasma.
+        // (I will redefine the entire animate function now)
+        
+        // Final correct animation function (overwrites previous)
+        let animTime = 0;
+        let lastTimestamp = 0;
+        function finalAnimation() {
+            const now = performance.now();
+            let dt = Math.min(0.033, (now - (lastTimestamp || now)) / 1000);
+            lastTimestamp = now;
+            animTime += dt * globalRotationSpeed;
+            
+            // Rotate main black hole's particle disk and rings
+            if (mainBlackHole && mainBlackHole.userData.particles) {
+                mainBlackHole.userData.particles.rotation.y = animTime * 1.8;
+                if (mainBlackHole.userData.innerRing) {
+                    mainBlackHole.userData.innerRing.rotation.z = animTime * 0.9;
+                    if(mainBlackHole.userData.outerRing) mainBlackHole.userData.outerRing.rotation.x = Math.PI / 2 + 0.3 + Math.sin(animTime * 0.7) * 0.1;
+                }
+            }
+            
+            smallBHs.forEach((bh, idx) => {
+                if (bh.userData.particles) {
+                    bh.userData.particles.rotation.y = animTime * (1.2 + idx * 0.3);
+                    if (bh.userData.innerRing) bh.userData.innerRing.rotation.z = animTime * 0.7;
+                }
+            });
+            
+            dustRing.rotation.y = animTime * 0.6;
+            dustRing2.rotation.y = animTime * 0.8;
+            dustRing.rotation.z = 0.3 + Math.sin(animTime * 0.5) * 0.05;
+            
+            const orbitRadius = currentSize + 1.8;
+            const lightAngle = animTime * 1.2;
+            orbitLight.position.x = Math.cos(lightAngle) * orbitRadius;
+            orbitLight.position.z = Math.sin(lightAngle) * orbitRadius;
+            orbitLight.position.y = Math.sin(lightAngle * 1.5) * 0.8;
+            rimLight.intensity = 0.7 + Math.sin(animTime * 2.3) * 0.2;
+            
+            stars.rotation.y += 0.0005;
+            starField2.rotation.x += 0.0003;
+            lensField.rotation.y = animTime * 0.2;
+            lensField.rotation.x = Math.sin(animTime * 0.3) * 0.1;
+            
+            // plasma rotation
+            if (plasmaPoints) {
+                plasmaPoints.rotation.y = animTime * 1.4;
+                plasmaPoints.rotation.x = Math.sin(animTime * 0.9) * 0.2;
+            }
+            
+            controls.update();
+            effectComposer.render();
+            requestAnimationFrame(finalAnimation);
+        }
+        
+        // start the final animation
+        finalAnimation();
+        
+        // small additional effect: random flare particles (shooting stars)
+        const shootingStars = [];
+        function addShootingStar() {
+            const starMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.05, 4, 4),
+                new THREE.MeshStandardMaterial({ color: 0xffaa88, emissive: 0xff4411, emissiveIntensity: 0.8 })
+            );
+            starMesh.userData = {
+                life: 1.0,
+                vel: new THREE.Vector3((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 2 - 1, (Math.random() - 0.5) * 4 - 2)
+            };
+            starMesh.position.set((Math.random() - 0.5) * 20, (Math.random() - 0.5) * 8 + 2, (Math.random() - 0.5) * 15 - 8);
+            scene.add(starMesh);
+            shootingStars.push(starMesh);
+        }
+        setInterval(() => {
+            if (Math.random() > 0.7) addShootingStar();
+        }, 1800);
+        
+        function animateStars() {
+            for (let i = shootingStars.length-1; i >= 0; i--) {
+                const s = shootingStars[i];
+                s.userData.life -= 0.02;
+                if (s.userData.life <= 0) {
+                    scene.remove(s);
+                    shootingStars.splice(i,1);
+                    continue;
+                }
+                s.position.x += s.userData.vel.x * 0.05;
+                s.position.y += s.userData.vel.y * 0.05;
+                s.position.z += s.userData.vel.z * 0.05;
+                s.material.emissiveIntensity = s.userData.life * 1.2;
+                s.scale.setScalar(s.userData.life * 1.5);
+            }
+            requestAnimationFrame(animateStars);
+        }
+        animateStars();
+        
+        // resize handler
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            effectComposer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        console.log('⚫ Black Hole visualization active | Different sizes via slider + three smaller black holes');
+    </script>
+</body>
+</html>

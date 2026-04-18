@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Dark City · Random Terrain Generation | Three.js</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', 'Inter', monospace;
+        }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(8px);
+            padding: 12px 20px;
+            border-radius: 12px;
+            color: #ddd;
+            font-size: 14px;
+            pointer-events: none;
+            border-left: 4px solid #6a2c70;
+            font-family: monospace;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            z-index: 100;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(5px);
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: #ccc;
+            font-family: monospace;
+            pointer-events: none;
+        }
+        button {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            z-index: 100;
+            background: #2a2a3a;
+            border: 1px solid #8a6c9c;
+            color: #e0c0ff;
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-weight: bold;
+            cursor: pointer;
+            font-family: monospace;
+            backdrop-filter: blur(4px);
+            transition: 0.2s;
+            pointer-events: auto;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+        button:hover {
+            background: #4a2c6a;
+            color: white;
+            border-color: #c08aff;
+            transform: scale(1.02);
+        }
+        .stats {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.6);
+            padding: 8px 15px;
+            border-radius: 12px;
+            font-size: 11px;
+            color: #aa99ff;
+            font-family: monospace;
+            pointer-events: none;
+            text-align: right;
+            backdrop-filter: blur(4px);
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        🌆 DARK CITY | RANDOM TERRAIN GENERATION<br>
+        🏙️ Procedural buildings + eerie atmosphere | Drag to explore
+    </div>
+    <div id="controls">
+        🖱️ Mouse drag to rotate | Right-click pan | Scroll zoom
+    </div>
+    <div class="stats" id="stats">
+        🏢 Buildings: <span id="buildingCount">0</span><br>
+        ⛰️ Terrain points: <span id="terrainSize">0</span>
+    </div>
+    <button id="regenerateBtn">🌑 REGENERATE WORLD</button>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+        // --- setup scene, dark city mood ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050b1a);
+        scene.fog = new THREE.FogExp2(0x050b1a, 0.008); // dense fog for mystery
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // Camera
+        const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 500);
+        camera.position.set(35, 28, 45);
+        camera.lookAt(0, 0, 0);
+
+        // Controls for exploration
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.rotateSpeed = 1.0;
+        controls.zoomSpeed = 1.2;
+        controls.panSpeed = 0.8;
+        controls.enableZoom = true;
+        controls.target.set(0, 5, 0);
+
+        // --- Lighting (dark, moody, with eerie accents) ---
+        // Ambient low light
+        const ambientLight = new THREE.AmbientLight(0x1a1a2e, 0.45);
+        scene.add(ambientLight);
+        
+        // Main directional light (moonlight) - cold blue
+        const moonLight = new THREE.DirectionalLight(0x8a9bb5, 0.85);
+        moonLight.position.set(12, 20, -8);
+        moonLight.castShadow = true;
+        moonLight.receiveShadow = false;
+        moonLight.shadow.mapSize.width = 1024;
+        moonLight.shadow.mapSize.height = 1024;
+        moonLight.shadow.camera.near = 0.5;
+        moonLight.shadow.camera.far = 80;
+        moonLight.shadow.camera.left = -20;
+        moonLight.shadow.camera.right = 20;
+        moonLight.shadow.camera.top = 20;
+        moonLight.shadow.camera.bottom = -20;
+        scene.add(moonLight);
+        
+        // Fill light from below (glow)
+        const fillLight = new THREE.PointLight(0x332a55, 0.35);
+        fillLight.position.set(0, -3, 0);
+        scene.add(fillLight);
+        
+        // Back rim light to outline buildings
+        const rimLight = new THREE.PointLight(0x6a4e9b, 0.5);
+        rimLight.position.set(-5, 12, -12);
+        scene.add(rimLight);
+        
+        // Additional point lights that will be placed around city dynamically (streetlamps effect)
+        const cityLights = [];
+        
+        // --- Helper: Random heightmap generation (fractal-like, deterministic but random per reload) ---
+        // Using multiple sine/cosine and pseudo-random functions for organic terrain
+        function getTerrainHeight(x, z, seedOffset = 0) {
+            // Use combination of sine/cosine with varying frequencies and amplitudes
+            const freq1 = 0.12;
+            const freq2 = 0.28;
+            const freq3 = 0.55;
+            const amp1 = 1.8;
+            const amp2 = 1.2;
+            const amp3 = 0.7;
+            
+            let y = 0;
+            y += Math.sin(x * freq1 + seedOffset) * Math.cos(z * freq1 + 1.2) * amp1;
+            y += Math.sin(x * freq2 * 1.7 + 2.0) * 0.8 * amp2;
+            y += Math.cos(z * freq2 * 1.3 + 1.5) * 0.7 * amp2;
+            y += Math.sin((x * 0.4 + z * 0.35) * freq3) * amp3;
+            y += Math.cos((z * 0.5 - x * 0.2) * 0.9) * 0.5;
+            
+            // Add some sharp hills
+            y += Math.pow(Math.sin(x * 0.25) * Math.cos(z * 0.25), 2) * 1.2;
+            
+            // random bumps using perlin-like noise via sine of product
+            y += Math.sin(x * 0.9 + 2.4) * Math.sin(z * 0.9) * 0.6;
+            
+            // Clamp to reasonable range (-2 to 5)
+            return Math.min(4.2, Math.max(-1.2, y));
+        }
+        
+        // --- Terrain Generation ---
+        let currentTerrain = null;
+        let currentBuildings = []; // store for cleanup
+        let currentStreetLights = [];
+        
+        const terrainWidth = 140;
+        const terrainDepth = 140;
+        const segments = 140; // 140x140 vertices
+        
+        function generateTerrain() {
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [];
+            const normals = [];
+            const indices = [];
+            
+            const stepX = terrainWidth / segments;
+            const stepZ = terrainDepth / segments;
+            
+            // store heightmap for later building placement
+            const heightMap = [];
+            
+            for (let i = 0; i <= segments; i++) {
+                const z = -terrainDepth/2 + i * stepZ;
+                heightMap[i] = [];
+                for (let j = 0; j <= segments; j++) {
+                    const x = -terrainWidth/2 + j * stepX;
+                    const y = getTerrainHeight(x, z, 0);
+                    heightMap[i][j] = y;
+                    vertices.push(x, y, z);
+                    // normals placeholder, compute later
+                    normals.push(0, 1, 0);
+                }
+            }
+            
+            // build indices (triangles)
+            for (let i = 0; i < segments; i++) {
+                for (let j = 0; j < segments; j++) {
+                    const a = i * (segments + 1) + j;
+                    const b = i * (segments + 1) + j + 1;
+                    const c = (i + 1) * (segments + 1) + j;
+                    const d = (i + 1) * (segments + 1) + j + 1;
+                    
+                    indices.push(a, b, c);
+                    indices.push(b, d, c);
+                }
+            }
+            
+            geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices), 3));
+            geometry.setIndex(indices);
+            
+            // compute normals for lighting
+            geometry.computeVertexNormals();
+            
+            // Material: dark, slightly reflective, with subtle grid-like texture or just dark metal
+            const terrainMat = new THREE.MeshStandardMaterial({
+                color: 0x1a1f2e,
+                roughness: 0.7,
+                metalness: 0.35,
+                emissive: 0x050510,
+                flatShading: false
+            });
+            
+            const terrainMesh = new THREE.Mesh(geometry, terrainMat);
+            terrainMesh.receiveShadow = true;
+            terrainMesh.castShadow = true;
+            terrainMesh.position.y = -0.5;
+            return { terrainMesh, heightMap, stepX, stepZ };
+        }
+        
+        // --- Building Generation (Dark City architecture) ---
+        function generateCityOnTerrain(terrainMesh, heightMap, stepX, stepZ) {
+            const buildingsGroup = [];
+            const lightsGroup = [];
+            
+            // Building dimensions: random heights, dark colors, glowing windows
+            const buildingMaterialDark = new THREE.MeshStandardMaterial({ color: 0x2a2336, roughness: 0.4, metalness: 0.7 });
+            const buildingMaterialMid = new THREE.MeshStandardMaterial({ color: 0x3c2e4a, roughness: 0.3, metalness: 0.5 });
+            const buildingMaterialLight = new THREE.MeshStandardMaterial({ color: 0x55456b, roughness: 0.2, metalness: 0.4 });
+            const windowMaterial = new THREE.MeshStandardMaterial({ color: 0xffaa55, emissive: 0xff4411, emissiveIntensity: 0.45 });
+            
+            // helper to add emissive windows on buildings
+            function addWindows(buildingMesh, height, width, depth, posX, posZ, yBase) {
+                // add small glowing cubes on facade
+                const windowCount = Math.floor(height * 2.5);
+                if (windowCount < 1) return;
+                for (let i = 1; i <= Math.min(windowCount, 8); i++) {
+                    const winY = yBase + 0.4 + i * 0.45;
+                    if (winY > yBase + height - 0.3) continue;
+                    const winGeo = new THREE.BoxGeometry(0.25, 0.35, 0.05);
+                    const winMat = new THREE.MeshStandardMaterial({ color: 0xffaa66, emissive: 0xff4422, emissiveIntensity: 0.5 });
+                    const windowCube = new THREE.Mesh(winGeo, winMat);
+                    windowCube.position.set(posX + (Math.random() - 0.5) * width * 0.7, winY, posZ + depth/2 + 0.05);
+                    windowCube.castShadow = true;
+                    buildingMesh.parent.add(windowCube);
+                    buildingsGroup.push(windowCube);
+                    
+                    // add windows on opposite side sometimes
+                    if (Math.random() > 0.6) {
+                        const windowBack = new THREE.Mesh(winGeo, winMat);
+                        windowBack.position.set(posX + (Math.random() - 0.5) * width * 0.7, winY, posZ - depth/2 - 0.05);
+                        windowBack.castShadow = true;
+                        buildingMesh.parent.add(windowBack);
+                        buildingsGroup.push(windowBack);
+                    }
+                }
+            }
+            
+            // Determine building positions: sample grid points, avoid steep slopes, create clustered city
+            const spacing = 3.2; // meters between potential building plots
+            const xStart = -terrainWidth/2 + 5;
+            const xEnd = terrainWidth/2 - 5;
+            const zStart = -terrainDepth/2 + 5;
+            const zEnd = terrainDepth/2 - 5;
+            
+            let buildingCount = 0;
+            const maxBuildings = 650;
+            
+            // Use density map: central area more dense, outskirts sparse
+            for (let x = xStart; x < xEnd; x += spacing) {
+                for (let z = zStart; z < zEnd; z += spacing) {
+                    if (buildingCount > maxBuildings) break;
+                    
+                    // find terrain height at this location (bilinear interpolation)
+                    const ix = (x + terrainWidth/2) / stepX;
+                    const iz = (z + terrainDepth/2) / stepZ;
+                    const ix0 = Math.floor(ix);
+                    const iz0 = Math.floor(iz);
+                    if (ix0 < 0 || iz0 < 0 || ix0 >= segments || iz0 >= segments) continue;
+                    
+                    const h00 = heightMap[iz0][ix0];
+                    const h10 = heightMap[iz0][ix0+1];
+                    const h01 = heightMap[iz0+1][ix0];
+                    const h11 = heightMap[iz0+1][ix0+1];
+                    const fx = ix - ix0;
+                    const fz = iz - iz0;
+                    const hInterp = h00 * (1-fx)*(1-fz) + h10 * fx*(1-fz) + h01 * (1-fx)*fz + h11 * fx*fz;
+                    
+                    // avoid steep slopes: compute slope approximate
+                    const slopeX = Math.abs(heightMap[iz0][Math.min(ix0+1, segments)] - h00) / stepX;
+                    const slopeZ = Math.abs(heightMap[Math.min(iz0+1, segments)][ix0] - h00) / stepZ;
+                    if (slopeX > 0.45 || slopeZ > 0.45) continue;
+                    
+                    // random density: central area (|x|<30, |z|<30) high chance, outskirts lower
+                    const distFromCenter = Math.sqrt(x*x + z*z);
+                    let densityChance = 0.55;
+                    if (distFromCenter < 25) densityChance = 0.85;
+                    else if (distFromCenter < 45) densityChance = 0.65;
+                    else densityChance = 0.35;
+                    
+                    if (Math.random() > densityChance) continue;
+                    
+                    // building dimensions
+                    const width = 0.9 + Math.random() * 1.2;
+                    const depth = 0.9 + Math.random() * 1.2;
+                    let height = 1.2 + Math.random() * 3.2;
+                    // skyscrapers in center
+                    if (distFromCenter < 18) height = 2.8 + Math.random() * 5.0;
+                    else if (distFromCenter < 35) height = 1.6 + Math.random() * 2.5;
+                    
+                    const yBase = hInterp - 0.05;
+                    const geometry = new THREE.BoxGeometry(width, height, depth);
+                    let material;
+                    if (height > 4) material = buildingMaterialLight;
+                    else if (height > 2.5) material = buildingMaterialMid;
+                    else material = buildingMaterialDark;
+                    
+                    const building = new THREE.Mesh(geometry, material);
+                    building.position.set(x, yBase + height/2, z);
+                    building.castShadow = true;
+                    building.receiveShadow = true;
+                    terrainMesh.parent.add(building);
+                    buildingsGroup.push(building);
+                    
+                    // add glowing windows
+                    addWindows(building, height, width, depth, x, z, yBase);
+                    
+                    // add random roof antenna or spike (dark city vibe)
+                    if (height > 3.5 && Math.random() > 0.7) {
+                        const spikeGeo = new THREE.CylinderGeometry(0.12, 0.22, 0.7, 4);
+                        const spikeMat = new THREE.MeshStandardMaterial({ color: 0xccaa88, metalness: 0.8 });
+                        const spike = new THREE.Mesh(spikeGeo, spikeMat);
+                        spike.position.set(x, yBase + height, z);
+                        spike.castShadow = true;
+                        terrainMesh.parent.add(spike);
+                        buildingsGroup.push(spike);
+                    }
+                    
+                    // add some point lights for streetlamps between buildings (every 5th building)
+                    if (buildingCount % 9 === 0 && distFromCenter < 50) {
+                        const lampLight = new THREE.PointLight(0xff7744, 0.55, 18);
+                        lampLight.position.set(x + 0.5, yBase + 1.4, z + 0.5);
+                        lampLight.castShadow = false;
+                        terrainMesh.parent.add(lampLight);
+                        lightsGroup.push(lampLight);
+                        
+                        // small lamp post mesh
+                        const postGeo = new THREE.CylinderGeometry(0.12, 0.18, 1.1, 5);
+                        const postMat = new THREE.MeshStandardMaterial({ color: 0x665544 });
+                        const post = new THREE.Mesh(postGeo, postMat);
+                        post.position.set(x + 0.5, yBase + 0.55, z + 0.5);
+                        post.castShadow = true;
+                        terrainMesh.parent.add(post);
+                        buildingsGroup.push(post);
+                        
+                        const lampShade = new THREE.SphereGeometry(0.22, 6);
+                        const shadeMat = new THREE.MeshStandardMaterial({ color: 0xffaa66, emissive: 0xff4422, emissiveIntensity: 0.3 });
+                        const shade = new THREE.Mesh(lampShade, shadeMat);
+                        shade.position.set(x + 0.5, yBase + 1.05, z + 0.5);
+                        shade.castShadow = true;
+                        terrainMesh.parent.add(shade);
+                        buildingsGroup.push(shade);
+                    }
+                    
+                    buildingCount++;
+                }
+                if (buildingCount > maxBuildings) break;
+            }
+            
+            // Add some larger towers / central dark spire
+            const centerX = 0, centerZ = 0;
+            const centerY = getTerrainHeight(centerX, centerZ, 0);
+            const mainTowerGeo = new THREE.CylinderGeometry(1.5, 2.2, 7.5, 8);
+            const darkMetal = new THREE.MeshStandardMaterial({ color: 0x2a1e3c, metalness: 0.85, roughness: 0.2, emissive: 0x110522 });
+            const tower = new THREE.Mesh(mainTowerGeo, darkMetal);
+            tower.position.set(centerX, centerY + 3.5, centerZ);
+            tower.castShadow = true;
+            terrainMesh.parent.add(tower);
+            buildingsGroup.push(tower);
+            
+            // Add glowing orb on top
+            const orbMat = new THREE.MeshStandardMaterial({ color: 0xff66aa, emissive: 0xff2288, emissiveIntensity: 0.7 });
+            const orb = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 16), orbMat);
+            orb.position.set(centerX, centerY + 7.2, centerZ);
+            orb.castShadow = true;
+            terrainMesh.parent.add(orb);
+            buildingsGroup.push(orb);
+            
+            // Add floating particles around city (dust / fog effects)
+            const particleCount = 1200;
+            const particleGeo = new THREE.BufferGeometry();
+            const particlePositions = new Float32Array(particleCount * 3);
+            for (let i = 0; i < particleCount; i++) {
+                particlePositions[i*3] = (Math.random() - 0.5) * 130;
+                particlePositions[i*3+1] = Math.random() * 14;
+                particlePositions[i*3+2] = (Math.random() - 0.5) * 130;
+            }
+            particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+            const particleMat = new THREE.PointsMaterial({ color: 0xaa88ff, size: 0.08, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending });
+            const particles = new THREE.Points(particleGeo, particleMat);
+            terrainMesh.parent.add(particles);
+            buildingsGroup.push(particles);
+            
+            return { buildingsGroup, lightsGroup };
+        }
+        
+        // --- Cleanup old world ---
+        function clearWorld() {
+            if (currentTerrain) {
+                scene.remove(currentTerrain);
+                if (currentTerrain.geometry) currentTerrain.geometry.dispose();
+                if (currentTerrain.material) currentTerrain.material.dispose();
+            }
+            currentBuildings.forEach(obj => {
+                if (obj.parent) obj.parent.remove(obj);
+                if (obj.geometry) obj.geometry.dispose();
+                if (obj.material) obj.material.dispose();
+            });
+            currentStreetLights.forEach(light => {
+                if (light.parent) light.parent.remove(light);
+            });
+            currentBuildings = [];
+            currentStreetLights = [];
+        }
+        
+        // --- Generate entire world ---
+        let worldGroup = null;
+        
+        function generateWorld() {
+            clearWorld();
+            
+            // create a group to hold terrain and city
+            const worldContainer = new THREE.Group();
+            scene.add(worldContainer);
+            
+            const { terrainMesh, heightMap, stepX, stepZ } = generateTerrain();
+            worldContainer.add(terrainMesh);
+            currentTerrain = terrainMesh;
+            
+            const { buildingsGroup, lightsGroup } = generateCityOnTerrain(terrainMesh, heightMap, stepX, stepZ);
+            buildingsGroup.forEach(item => worldContainer.add(item));
+            currentBuildings = buildingsGroup;
+            lightsGroup.forEach(light => worldContainer.add(light));
+            currentStreetLights = lightsGroup;
+            
+            // update stats UI
+            document.getElementById('buildingCount').innerText = buildingsGroup.filter(b => b.isMesh || b.isPoints).length;
+            document.getElementById('terrainSize').innerText = `${segments * segments} cells`;
+            
+            // add some extra atmospheric point lights around randomly
+            const extraLights = 12;
+            for (let i = 0; i < extraLights; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const rad = 30 + Math.random() * 45;
+                const x = Math.cos(angle) * rad;
+                const z = Math.sin(angle) * rad;
+                const y = getTerrainHeight(x, z, 0) + 1.2;
+                const color = new THREE.Color().setHSL(0.6 + Math.random() * 0.2, 1.0, 0.5);
+                const pl = new THREE.PointLight(color, 0.45, 25);
+                pl.position.set(x, y, z);
+                worldContainer.add(pl);
+                currentStreetLights.push(pl);
+            }
+        }
+        
+        // --- Animation & dynamic effects ---
+        let time = 0;
+        function animate() {
+            requestAnimationFrame(animate);
+            time += 0.012;
+            
+            // subtle pulsation for lights and orb
+            const intensity = 0.5 + Math.sin(time * 1.8) * 0.15;
+            if (currentStreetLights) {
+                currentStreetLights.forEach((light, idx) => {
+                    if (light.isPointLight && idx % 3 === 0) {
+                        light.intensity = 0.45 + Math.sin(time * 1.2 + idx) * 0.2;
+                    }
+                });
+            }
+            
+            // rotate rim light for dramatic effect
+            rimLight.position.x = -6 + Math.sin(time * 0.5) * 2;
+            rimLight.intensity = 0.55 + Math.sin(time * 1.1) * 0.1;
+            
+            // floating particles movement
+            if (currentBuildings) {
+                const particlesObj = currentBuildings.find(b => b.isPoints);
+                if (particlesObj) {
+                    particlesObj.rotation.y = time * 0.05;
+                }
+            }
+            
+            controls.update(); // update orbit controls
+            renderer.render(scene, camera);
+        }
+        
+        // --- Regenerate button logic ---
+        document.getElementById('regenerateBtn').addEventListener('click', () => {
+            generateWorld();
+        });
+        
+        // initial generation
+        generateWorld();
+        animate();
+        
+        // window resize handler
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // small console output
+        console.log('🌑 Dark City | Random terrain & procedural buildings | Regenerate for new world');
+        
+        // Add a subtle vignette effect using CSS? (optional)
+        const style = document.createElement('style');
+        style.textContent = `
+            body::after {
+                content: "";
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                pointer-events: none;
+                background: radial-gradient(circle, transparent 60%, rgba(0,0,0,0.5) 100%);
+                z-index: 999;
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>

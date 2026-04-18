@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Black Hole Sanctuaries | Habitable Whitespace Inside Every Black Hole</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', 'Inter', 'Montserrat', sans-serif;
+        }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(8px);
+            padding: 12px 24px;
+            border-radius: 16px;
+            color: #fff5e0;
+            font-weight: 500;
+            pointer-events: none;
+            border-left: 4px solid #88ddff;
+            font-family: monospace;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.75);
+            backdrop-filter: blur(12px);
+            padding: 12px 20px;
+            border-radius: 32px;
+            color: white;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 20px;
+            z-index: 100;
+            font-family: monospace;
+            border: 1px solid rgba(100,200,255,0.4);
+            pointer-events: auto;
+            font-size: 13px;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(0,0,0,0.5);
+            padding: 6px 16px;
+            border-radius: 40px;
+        }
+        .control-group label {
+            font-weight: bold;
+            color: #88ddff;
+        }
+        input {
+            cursor: pointer;
+            width: 180px;
+            accent-color: #44aaff;
+        }
+        span {
+            min-width: 40px;
+            text-align: center;
+            color: #aaffdd;
+            font-weight: bold;
+        }
+        button {
+            background: #44aaff;
+            border: none;
+            padding: 5px 14px;
+            border-radius: 30px;
+            color: black;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        button:hover {
+            background: #88ddff;
+            transform: scale(1.02);
+        }
+        .note {
+            font-size: 10px;
+            color: #aaffdd;
+        }
+        @media (max-width: 700px) {
+            .control-group { padding: 4px 12px; }
+            input { width: 120px; }
+            #controls { flex-direction: column; align-items: center; gap: 8px; bottom: 10px; left: 10px; right: 10px; padding: 10px; }
+        }
+        .status {
+            position: absolute;
+            bottom: 90px;
+            right: 20px;
+            background: rgba(0,0,0,0.6);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 11px;
+            color: #ccffdd;
+            font-family: monospace;
+            pointer-events: none;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        🌌 HABITABLE WHITESPACE INSIDE EVERY BLACK HOLE 🌌<br>
+        ✨ Each singularity contains a serene, luminous sanctuary | Floating life orbs
+    </div>
+    <div id="controls">
+        <div class="control-group">
+            <label>🌀 MAIN BH SIZE:</label>
+            <input type="range" id="mainSizeSlider" min="1.0" max="2.2" step="0.01" value="1.5">
+            <span id="mainSizeVal">1.50</span>
+        </div>
+        <div class="control-group">
+            <label>✨ INTERIOR BRIGHTNESS:</label>
+            <input type="range" id="interiorBrightness" min="0.4" max="1.8" step="0.01" value="1.0">
+            <span id="brightVal">1.00</span>
+        </div>
+        <div class="control-group">
+            <button id="resetViewBtn">🎥 RESET CAMERA</button>
+        </div>
+        <div class="note">💡 Zoom inside any black hole to see the habitable whitespace | Glowing cores + floating particles</div>
+    </div>
+    <div class="status">✨ Each black hole = pocket universe | Inner light = habitable zone</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        
+        // --- setup scene, camera, renderer (deep space but with habitable glow) ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020218);
+        scene.fog = new THREE.FogExp2(0x020218, 0.0005);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(7, 5, 12);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.toneMapping = THREE.ReinhardToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        document.body.appendChild(renderer.domElement);
+
+        // --- post-processing bloom for ethereal glow ---
+        const renderScene = new RenderPass(scene, camera);
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.2, 0.4, 0.7);
+        bloomPass.threshold = 0.05;
+        bloomPass.strength = 0.9;
+        bloomPass.radius = 0.55;
+        const effectComposer = new EffectComposer(renderer);
+        effectComposer.addPass(renderScene);
+        effectComposer.addPass(bloomPass);
+
+        // --- controls ---
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = false;
+        controls.enableZoom = true;
+        controls.zoomSpeed = 1.2;
+        controls.rotateSpeed = 1.0;
+        controls.target.set(0, 0, 0);
+        
+        document.getElementById('resetViewBtn').addEventListener('click', () => {
+            camera.position.set(7, 5, 12);
+            controls.target.set(0, 0, 0);
+            controls.update();
+        });
+
+        // --- Lighting (ambient and dynamic) ---
+        const ambientLight = new THREE.AmbientLight(0x111133, 0.45);
+        scene.add(ambientLight);
+        const rimLight = new THREE.PointLight(0x88aaff, 0.6);
+        rimLight.position.set(-4, 3, -5);
+        scene.add(rimLight);
+        const fillLight = new THREE.PointLight(0x335588, 0.5);
+        fillLight.position.set(0, -2, 0);
+        scene.add(fillLight);
+        
+        // --- Starfield background (two layers) ---
+        const starCount = 3500;
+        const starGeometry = new THREE.BufferGeometry();
+        const starPositions = new Float32Array(starCount * 3);
+        for (let i = 0; i < starCount; i++) {
+            starPositions[i*3] = (Math.random() - 0.5) * 600;
+            starPositions[i*3+1] = (Math.random() - 0.5) * 300;
+            starPositions[i*3+2] = (Math.random() - 0.5) * 200 - 80;
+        }
+        starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+        const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending });
+        const stars = new THREE.Points(starGeometry, starMaterial);
+        scene.add(stars);
+        
+        const starField2 = new THREE.Points(
+            new THREE.BufferGeometry(),
+            new THREE.PointsMaterial({ color: 0xaaddff, size: 0.08, blending: THREE.AdditiveBlending })
+        );
+        const pos2 = new Float32Array(6000 * 3);
+        for (let i = 0; i < 6000; i++) {
+            pos2[i*3] = (Math.random() - 0.5) * 700;
+            pos2[i*3+1] = (Math.random() - 0.5) * 400;
+            pos2[i*3+2] = (Math.random() - 0.5) * 280 - 120;
+        }
+        starField2.geometry.setAttribute('position', new THREE.BufferAttribute(pos2, 3));
+        scene.add(starField2);
+
+        // --- Helper: Create a black hole with a HABITABLE WHITESPACE interior (bright core + life particles) ---
+        function createBlackHoleWithHabitat(radius, exteriorColor = 0x000000, coreColor = 0xffeedd, posX = 0, posZ = 0, isCentral = false) {
+            const group = new THREE.Group();
+            
+            // Outer event horizon (dark, but slightly transparent to hint the interior)
+            const horizonMat = new THREE.MeshStandardMaterial({
+                color: 0x000000,
+                emissive: 0x111111,
+                emissiveIntensity: 0.1,
+                roughness: 0.3,
+                metalness: 0.85,
+                transparent: true,
+                opacity: 0.92
+            });
+            const horizon = new THREE.Mesh(new THREE.SphereGeometry(radius, 80, 80), horizonMat);
+            horizon.castShadow = true;
+            group.add(horizon);
+            
+            // --- HABITABLE WHITESPACE CORE (bright, glowing interior) ---
+            const innerCoreMat = new THREE.MeshStandardMaterial({
+                color: coreColor,
+                emissive: 0xffddbb,
+                emissiveIntensity: 1.2,
+                transparent: true,
+                opacity: 0.95,
+                side: THREE.DoubleSide
+            });
+            const innerCore = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.68, 64, 64), innerCoreMat);
+            group.add(innerCore);
+            
+            // Secondary glowing halo inside (soft light)
+            const glowMat = new THREE.MeshBasicMaterial({
+                color: 0xfff0cc,
+                transparent: true,
+                opacity: 0.25,
+                side: THREE.BackSide
+            });
+            const innerGlow = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.85, 48, 48), glowMat);
+            group.add(innerGlow);
+            
+            // Floating "habitat" particles inside the whitespace (life indicators)
+            const habitatParticleCount = 800;
+            const habitatGeo = new THREE.BufferGeometry();
+            const habitatPositions = new Float32Array(habitatParticleCount * 3);
+            const habitatColors = new Float32Array(habitatParticleCount * 3);
+            for (let i = 0; i < habitatParticleCount; i++) {
+                // Random positions within the inner core radius
+                const r = radius * 0.6 * Math.cbrt(Math.random()); // uniform distribution inside sphere
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                const x = r * Math.sin(phi) * Math.cos(theta);
+                const y = r * Math.sin(phi) * Math.sin(theta) * 0.8;
+                const z = r * Math.cos(phi);
+                habitatPositions[i*3] = x;
+                habitatPositions[i*3+1] = y;
+                habitatPositions[i*3+2] = z;
+                // Colors: soft greens, blues, whites (life-like)
+                const choice = Math.random();
+                if (choice < 0.33) {
+                    habitatColors[i*3] = 0.6 + Math.random()*0.4;   // R
+                    habitatColors[i*3+1] = 0.8 + Math.random()*0.2; // G
+                    habitatColors[i*3+2] = 0.5 + Math.random()*0.4; // B
+                } else if (choice < 0.66) {
+                    habitatColors[i*3] = 0.4 + Math.random()*0.5;
+                    habitatColors[i*3+1] = 0.7 + Math.random()*0.3;
+                    habitatColors[i*3+2] = 0.9 + Math.random()*0.1;
+                } else {
+                    habitatColors[i*3] = 1.0;
+                    habitatColors[i*3+1] = 0.9 + Math.random()*0.1;
+                    habitatColors[i*3+2] = 0.7 + Math.random()*0.3;
+                }
+            }
+            habitatGeo.setAttribute('position', new THREE.BufferAttribute(habitatPositions, 3));
+            habitatGeo.setAttribute('color', new THREE.BufferAttribute(habitatColors, 3));
+            const habitatParticlesMat = new THREE.PointsMaterial({ size: 0.045, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true });
+            const habitatParticles = new THREE.Points(habitatGeo, habitatParticlesMat);
+            group.add(habitatParticles);
+            
+            // Add tiny floating "life forms" (small glowing spheres) for extra detail
+            const lifeFormCount = 60;
+            const lifeForms = [];
+            for (let i = 0; i < lifeFormCount; i++) {
+                const size = 0.05 + Math.random() * 0.08;
+                const lifeMat = new THREE.MeshStandardMaterial({
+                    color: 0xaaffaa,
+                    emissive: 0x88ff88,
+                    emissiveIntensity: 0.7,
+                    transparent: true
+                });
+                const orb = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 8), lifeMat);
+                const rad = radius * 0.55 * Math.random();
+                const ang1 = Math.random() * Math.PI * 2;
+                const ang2 = Math.random() * Math.PI * 2;
+                orb.position.set(
+                    rad * Math.sin(ang1) * Math.cos(ang2),
+                    rad * Math.sin(ang1) * Math.sin(ang2) * 0.7,
+                    rad * Math.cos(ang1)
+                );
+                orb.userData = { speed: 0.3 + Math.random() * 0.5, axis: new THREE.Vector3(Math.random(), Math.random(), Math.random()).normalize() };
+                group.add(orb);
+                lifeForms.push(orb);
+            }
+            
+            // Accretion disk particles (outside, for visual contrast) - but keep it subtle to not overwhelm the interior
+            const diskParticleCount = 1400;
+            const diskGeo = new THREE.BufferGeometry();
+            const diskPositions = new Float32Array(diskParticleCount * 3);
+            const diskColorsArr = new Float32Array(diskParticleCount * 3);
+            for (let i = 0; i < diskParticleCount; i++) {
+                const r = radius + 0.35 + Math.random() * (radius * 1.4);
+                const angle = Math.random() * Math.PI * 2;
+                const yOffset = (Math.random() - 0.5) * 0.35;
+                diskPositions[i*3] = Math.cos(angle) * r;
+                diskPositions[i*3+1] = yOffset;
+                diskPositions[i*3+2] = Math.sin(angle) * r;
+                diskColorsArr[i*3] = 1.0;
+                diskColorsArr[i*3+1] = 0.5 + Math.random() * 0.4;
+                diskColorsArr[i*3+2] = 0.3 + Math.random() * 0.3;
+            }
+            diskGeo.setAttribute('position', new THREE.BufferAttribute(diskPositions, 3));
+            diskGeo.setAttribute('color', new THREE.BufferAttribute(diskColorsArr, 3));
+            const diskParticlesMat = new THREE.PointsMaterial({ size: 0.04, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.7 });
+            const diskParticles = new THREE.Points(diskGeo, diskParticlesMat);
+            group.add(diskParticles);
+            
+            // Store references for animation
+            group.userData = {
+                habitatParticles: habitatParticles,
+                diskParticles: diskParticles,
+                innerCore: innerCore,
+                innerGlow: innerGlow,
+                lifeForms: lifeForms,
+                radius: radius,
+                isCentral: isCentral,
+                rotationSpeed: 0.5 + Math.random() * 0.6
+            };
+            
+            group.position.set(posX, 0, posZ);
+            return group;
+        }
+        
+        // --- Central massive black hole with habitable whitespace ---
+        let centralBH = null;
+        let currentMainSize = 1.5;
+        
+        function updateCentralBlackHole(newRadius) {
+            if (centralBH) scene.remove(centralBH);
+            centralBH = createBlackHoleWithHabitat(newRadius, 0x000000, 0xfff5e0, 0, 0, true);
+            scene.add(centralBH);
+        }
+        
+        // --- Six smaller black holes, each with its own habitable interior ---
+        const smallBHs = [];
+        const smallRadii = [0.75, 0.7, 0.82, 0.68, 0.78, 0.73];
+        const orbitRadius = 5.3;
+        const angles = [0, 60, 120, 180, 240, 300].map(deg => deg * Math.PI / 180);
+        const coreColors = [0xfff0dd, 0xffeedd, 0xfff5e0, 0xfff0e8, 0xfff8e0, 0xfff2e5];
+        
+        for (let i = 0; i < 6; i++) {
+            const angle = angles[i];
+            const x = Math.cos(angle) * orbitRadius;
+            const z = Math.sin(angle) * orbitRadius;
+            const bh = createBlackHoleWithHabitat(smallRadii[i], 0x111111, coreColors[i], x, z, false);
+            scene.add(bh);
+            bh.userData.orbitAngle = angle;
+            bh.userData.orbitRadius = orbitRadius;
+            bh.userData.revolutionSpeed = 0.5 + Math.random() * 0.35;
+            smallBHs.push(bh);
+        }
+        
+        // Initialize central BH
+        updateCentralBlackHole(currentMainSize);
+        
+        // --- Additional decorative elements: dust rings around central BH (to enhance visual) ---
+        const dustRingGeo = new THREE.TorusGeometry(2.1, 0.07, 128, 360);
+        const dustMat = new THREE.MeshStandardMaterial({ color: 0xffaa88, emissive: 0xff6644, emissiveIntensity: 0.4, transparent: true, blending: THREE.AdditiveBlending });
+        const dustRingMain = new THREE.Mesh(dustRingGeo, dustMat);
+        dustRingMain.rotation.x = Math.PI / 2 + 0.2;
+        dustRingMain.rotation.z = 0.3;
+        scene.add(dustRingMain);
+        
+        const dustRingSecondary = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.05, 128, 360), dustMat);
+        dustRingSecondary.rotation.x = Math.PI / 2 - 0.1;
+        dustRingSecondary.rotation.z = -0.2;
+        scene.add(dustRingSecondary);
+        
+        // --- Gravitational lensing particle field (outer) ---
+        const lensParticles = new THREE.BufferGeometry();
+        const lensCount = 1000;
+        const lensPositions = new Float32Array(lensCount * 3);
+        for (let i = 0; i < lensCount; i++) {
+            const rad = 1.4 + Math.random() * 2.5;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            const x = rad * Math.sin(phi) * Math.cos(theta);
+            const y = rad * Math.sin(phi) * Math.sin(theta) * 0.5;
+            const z = rad * Math.cos(phi);
+            lensPositions[i*3] = x;
+            lensPositions[i*3+1] = y;
+            lensPositions[i*3+2] = z;
+        }
+        lensParticles.setAttribute('position', new THREE.BufferAttribute(lensPositions, 3));
+        const lensPointMat = new THREE.PointsMaterial({ color: 0xffccaa, size: 0.025, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending });
+        const lensField = new THREE.Points(lensParticles, lensPointMat);
+        scene.add(lensField);
+        
+        // --- UI Slider Interactions ---
+        const mainSizeSlider = document.getElementById('mainSizeSlider');
+        const mainSizeVal = document.getElementById('mainSizeVal');
+        const brightnessSlider = document.getElementById('interiorBrightness');
+        const brightVal = document.getElementById('brightVal');
+        
+        let globalBrightness = 1.0;
+        
+        mainSizeSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            mainSizeVal.innerText = val.toFixed(2);
+            currentMainSize = val;
+            updateCentralBlackHole(currentMainSize);
+            // scale dust rings
+            const scaleFactor = val / 1.5;
+            dustRingMain.scale.setScalar(scaleFactor);
+            dustRingSecondary.scale.setScalar(scaleFactor);
+            lensField.scale.setScalar(scaleFactor);
+        });
+        
+        brightnessSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            brightVal.innerText = val.toFixed(2);
+            globalBrightness = val;
+            // Apply to all black holes' inner cores
+            const updateCoreIntensity = (bh) => {
+                if (bh && bh.userData.innerCore) {
+                    bh.userData.innerCore.material.emissiveIntensity = 1.0 * val;
+                    bh.userData.innerGlow.material.opacity = 0.2 * val;
+                }
+            };
+            updateCoreIntensity(centralBH);
+            smallBHs.forEach(bh => updateCoreIntensity(bh));
+        });
+        
+        // --- Animation: rotate disks, orbit small BHs, animate interior life forms ---
+        let time = 0;
+        
+        function animate() {
+            const delta = 1/60;
+            time += delta * 0.9;  // base speed
+            
+            // Rotate central black hole's accretion disk and habitat particles
+            if (centralBH && centralBH.userData.diskParticles) {
+                centralBH.userData.diskParticles.rotation.y = time * 0.9;
+                centralBH.userData.habitatParticles.rotation.y = time * 0.3;
+                centralBH.userData.habitatParticles.rotation.x = Math.sin(time * 0.2) * 0.2;
+                // animate life forms inside central BH
+                if (centralBH.userData.lifeForms) {
+                    centralBH.userData.lifeForms.forEach((orb, idx) => {
+                        orb.position.x += Math.sin(time * orb.userData.speed + idx) * 0.003;
+                        orb.position.y += Math.cos(time * orb.userData.speed * 0.7 + idx) * 0.003;
+                        orb.position.z += Math.sin(time * orb.userData.speed * 0.5 + idx) * 0.003;
+                    });
+                }
+            }
+            
+            // Update positions of six small black holes (orbiting central)
+            for (let i = 0; i < smallBHs.length; i++) {
+                const bh = smallBHs[i];
+                const revSpeed = bh.userData.revolutionSpeed || 0.6;
+                const newAngle = bh.userData.orbitAngle + time * 0.55 * revSpeed;
+                const rad = bh.userData.orbitRadius;
+                const x = Math.cos(newAngle) * rad;
+                const z = Math.sin(newAngle) * rad;
+                bh.position.x = x;
+                bh.position.z = z;
+                bh.userData.orbitAngle = newAngle;
+                
+                // Rotate each small BH's internal particles
+                if (bh.userData.diskParticles) {
+                    bh.userData.diskParticles.rotation.y = time * 1.0 * (0.7 + i*0.1);
+                    bh.userData.habitatParticles.rotation.y = time * 0.4;
+                }
+                // Animate life forms inside small BHs
+                if (bh.userData.lifeForms) {
+                    bh.userData.lifeForms.forEach((orb, idx) => {
+                        orb.position.x += Math.sin(time * orb.userData.speed + idx) * 0.0025;
+                        orb.position.y += Math.cos(time * orb.userData.speed * 0.8 + idx) * 0.0025;
+                        orb.position.z += Math.sin(time * orb.userData.speed * 0.6 + idx) * 0.0025;
+                    });
+                }
+            }
+            
+            // Animate central dust rings
+            dustRingMain.rotation.y = time * 0.5;
+            dustRingSecondary.rotation.y = time * 0.7;
+            dustRingMain.rotation.z = 0.3 + Math.sin(time * 0.4) * 0.03;
+            
+            // Rotate stars
+            stars.rotation.y += 0.0003;
+            starField2.rotation.x += 0.0002;
+            
+            // Lens field rotation
+            lensField.rotation.y = time * 0.15;
+            
+            // Dynamic rim light pulsing
+            rimLight.intensity = 0.6 + Math.sin(time * 1.8) * 0.2;
+            
+            controls.update();
+            effectComposer.render();
+            requestAnimationFrame(animate);
+        }
+        
+        // --- Shooting stars (cosmic dust) ---
+        const shootingStars = [];
+        function addShootingStar() {
+            const starMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.055, 6, 6),
+                new THREE.MeshStandardMaterial({ color: 0xffccaa, emissive: 0xffaa77, emissiveIntensity: 0.8 })
+            );
+            starMesh.userData = {
+                life: 1.0,
+                vel: new THREE.Vector3((Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 2 - 0.5, (Math.random() - 0.5) * 5 - 2)
+            };
+            starMesh.position.set((Math.random() - 0.5) * 28, (Math.random() - 0.5) * 12 + 2, (Math.random() - 0.5) * 22 - 12);
+            scene.add(starMesh);
+            shootingStars.push(starMesh);
+        }
+        setInterval(() => {
+            if (Math.random() > 0.7) addShootingStar();
+        }, 1600);
+        
+        function animateShootingStars() {
+            for (let i = shootingStars.length-1; i >= 0; i--) {
+                const s = shootingStars[i];
+                s.userData.life -= 0.017;
+                if (s.userData.life <= 0) {
+                    scene.remove(s);
+                    shootingStars.splice(i,1);
+                    continue;
+                }
+                s.position.x += s.userData.vel.x * 0.045;
+                s.position.y += s.userData.vel.y * 0.045;
+                s.position.z += s.userData.vel.z * 0.045;
+                s.material.emissiveIntensity = s.userData.life * 1.2;
+                s.scale.setScalar(s.userData.life * 1.4);
+            }
+            requestAnimationFrame(animateShootingStars);
+        }
+        animateShootingStars();
+        
+        // --- Resize handler ---
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            effectComposer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // Start animation
+        animate();
+        
+        // Set initial brightness
+        setTimeout(() => {
+            brightnessSlider.dispatchEvent(new Event('input'));
+        }, 100);
+        
+        console.log('🌿 Habitable whitespace inside every black hole | Each singularity contains a luminous sanctuary');
+    </script>
+</body>
+</html>

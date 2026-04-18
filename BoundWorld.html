@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>VRChat Clone - 3D Social World</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+        }
+        /* UI Overlay - VRChat Style */
+        .ui-container {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            pointer-events: none;
+            z-index: 10;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 20px;
+        }
+        /* Chat Panel */
+        .chat-panel {
+            pointer-events: auto;
+            width: 320px;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(8px);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+            overflow: hidden;
+            transition: 0.2s;
+        }
+        .chat-messages {
+            height: 240px;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 14px;
+            color: #f0f0f0;
+            scroll-behavior: smooth;
+        }
+        .chat-messages div {
+            word-break: break-word;
+            text-shadow: 0 0 2px black;
+            line-height: 1.4;
+        }
+        .chat-messages .system {
+            color: #aaa;
+            font-style: italic;
+        }
+        .chat-messages .you {
+            color: #7bc5ff;
+            font-weight: 500;
+        }
+        .chat-messages .other {
+            color: #ffd966;
+        }
+        .chat-input-area {
+            display: flex;
+            border-top: 1px solid rgba(255,255,255,0.2);
+            background: rgba(0,0,0,0.6);
+        }
+        .chat-input-area input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            padding: 12px;
+            color: white;
+            font-size: 14px;
+            outline: none;
+            font-family: inherit;
+        }
+        .chat-input-area input::placeholder {
+            color: rgba(255,255,255,0.5);
+        }
+        .chat-input-area button {
+            background: rgba(255,255,255,0.15);
+            border: none;
+            color: white;
+            padding: 0 16px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+            font-family: inherit;
+        }
+        .chat-input-area button:hover {
+            background: #5865f2;
+        }
+        /* Controls Info */
+        .controls-info {
+            pointer-events: auto;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(5px);
+            border-radius: 12px;
+            padding: 10px 16px;
+            font-size: 12px;
+            color: #ddd;
+            font-family: monospace;
+            border: 1px solid rgba(255,255,255,0.2);
+            text-align: right;
+        }
+        .controls-info span {
+            color: #ffaa44;
+        }
+        .lock-status {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.5);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: white;
+            font-family: monospace;
+            pointer-events: none;
+            z-index: 20;
+            backdrop-filter: blur(4px);
+        }
+        @keyframes fadeBubble {
+            0% { opacity: 0; transform: translateY(5px); }
+            15% { opacity: 1; transform: translateY(0); }
+            85% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-8px); }
+        }
+        /* scrollbar */
+        .chat-messages::-webkit-scrollbar {
+            width: 5px;
+        }
+        .chat-messages::-webkit-scrollbar-track {
+            background: #222;
+        }
+        .chat-messages::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="lock-status" id="lockStatus">🔓 Click to Lock & Move (WASD)</div>
+    <div class="ui-container">
+        <div class="chat-panel">
+            <div class="chat-messages" id="chatMessages">
+                <div class="system">✨ Welcome to VRChat Clone ✨</div>
+                <div class="system">Move with WASD, mouse to look around.</div>
+                <div class="system">Talk to AI avatars! Type in chat.</div>
+            </div>
+            <div class="chat-input-area">
+                <input type="text" id="chatInput" placeholder="Say something... (Enter to send)" autocomplete="off">
+                <button id="sendBtn">Send</button>
+            </div>
+        </div>
+        <div class="controls-info">
+            🎮 <span>WASD</span> to move &nbsp;|&nbsp; 🖱️ <span>Mouse</span> to look &nbsp;|&nbsp; 💬 <span>Enter</span> chat
+        </div>
+    </div>
+
+    <!-- Import Three.js core and add-ons -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+        // --- setup scene, cameras, renderers ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x071a3b);
+        scene.fog = new THREE.FogExp2(0x071a3b, 0.008); // atmospheric fog
+
+        // WebGL renderer
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true; // shadows for depth
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        // CSS2 renderer for nametags & chat bubbles
+        const labelRenderer = new CSS2DRenderer();
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.domElement.style.position = 'absolute';
+        labelRenderer.domElement.style.top = '0px';
+        labelRenderer.domElement.style.left = '0px';
+        labelRenderer.domElement.style.pointerEvents = 'none';
+        document.body.appendChild(labelRenderer.domElement);
+
+        // --- Camera & Player (First Person) ---
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        // Player object (moves on XZ plane)
+        const player = new THREE.Object3D();
+        player.position.set(0, 0.8, 0);
+        scene.add(player);
+        camera.position.set(0, 1.6, 0);
+        player.add(camera); // attach camera to player, relative height
+
+        // --- Lighting ---
+        // ambient
+        const ambientLight = new THREE.AmbientLight(0x404060);
+        scene.add(ambientLight);
+        // main directional light (sun)
+        const dirLight = new THREE.DirectionalLight(0xfff5e0, 1.2);
+        dirLight.position.set(8, 12, 5);
+        dirLight.castShadow = true;
+        dirLight.receiveShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 0.5;
+        dirLight.shadow.camera.far = 25;
+        dirLight.shadow.camera.left = -10;
+        dirLight.shadow.camera.right = 10;
+        dirLight.shadow.camera.top = 10;
+        dirLight.shadow.camera.bottom = -10;
+        scene.add(dirLight);
+        // fill light from below
+        const fillLight = new THREE.PointLight(0x4466cc, 0.4);
+        fillLight.position.set(0, -2, 0);
+        scene.add(fillLight);
+        // back rim light
+        const rimLight = new THREE.PointLight(0xffaa66, 0.5);
+        rimLight.position.set(-3, 4, -5);
+        scene.add(rimLight);
+        
+        // decorative floating particles / orbs
+        const particleGeometry = new THREE.SphereGeometry(0.12, 6, 6);
+        const particleMaterial = new THREE.MeshStandardMaterial({ color: 0x88aaff, emissive: 0x224466 });
+        for (let i = 0; i < 120; i++) {
+            const particle = new THREE.Mesh(particleGeometry, particleMaterial);
+            particle.position.x = (Math.random() - 0.5) * 40;
+            particle.position.z = (Math.random() - 0.5) * 40;
+            particle.position.y = Math.random() * 4;
+            particle.castShadow = true;
+            scene.add(particle);
+        }
+        
+        // --- Ground and environment ---
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x2c2f3a, roughness: 0.7, metalness: 0.1 });
+        const groundPlane = new THREE.Mesh(new THREE.PlaneGeometry(32, 32), groundMat);
+        groundPlane.rotation.x = -Math.PI / 2;
+        groundPlane.position.y = -0.05;
+        groundPlane.receiveShadow = true;
+        scene.add(groundPlane);
+        
+        // Grid helper (stylish)
+        const gridHelper = new THREE.GridHelper(34, 20, 0x88aaff, 0x335588);
+        gridHelper.position.y = -0.02;
+        gridHelper.material.transparent = true;
+        gridHelper.material.opacity = 0.5;
+        scene.add(gridHelper);
+        
+        // decorative platforms / cubes
+        const platformMat = new THREE.MeshStandardMaterial({ color: 0x5a6e9e, roughness: 0.3, metalness: 0.6 });
+        const platformPositions = [[-4, -0.2, 5], [5, -0.2, -3], [0, -0.2, -6], [-5, -0.2, -4], [3.5, -0.2, 4.5]];
+        platformPositions.forEach(pos => {
+            const platform = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.2, 1.8), platformMat);
+            platform.position.set(pos[0], pos[1], pos[2]);
+            platform.receiveShadow = true;
+            platform.castShadow = true;
+            scene.add(platform);
+        });
+        
+        // add some glowing crystals or trees: simple cylinders
+        const crystalMat = new THREE.MeshStandardMaterial({ color: 0x77aaff, emissive: 0x224466 });
+        for (let i = 0; i < 30; i++) {
+            const crystal = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, 0.8, 5), crystalMat);
+            const angle = Math.random() * Math.PI * 2;
+            const rad = 10 + Math.random() * 8;
+            crystal.position.x = Math.cos(angle) * rad;
+            crystal.position.z = Math.sin(angle) * rad;
+            crystal.position.y = 0;
+            crystal.castShadow = true;
+            scene.add(crystal);
+        }
+        
+        // --- Helper: Chat UI functions ---
+        const chatContainer = document.getElementById('chatMessages');
+        function addChatMessage(sender, message, isSystem = false, senderType = 'other') {
+            const msgDiv = document.createElement('div');
+            if (isSystem) {
+                msgDiv.className = 'system';
+                msgDiv.innerHTML = `✨ ${message}`;
+            } else {
+                const colorClass = senderType === 'you' ? 'you' : 'other';
+                msgDiv.className = colorClass;
+                msgDiv.innerHTML = `<strong>${sender}:</strong> ${message}`;
+            }
+            chatContainer.appendChild(msgDiv);
+            msgDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            // keep only last 50 messages
+            while (chatContainer.children.length > 60) chatContainer.removeChild(chatContainer.firstChild);
+        }
+        
+        // --- Avatar Class (AI characters) ---
+        const avatarNames = ["☆Luna☆", "NeonRider", "Kuma_Cafe", "VoidWalker", "MochiBun"];
+        const colors = [0xff66aa, 0x66ffcc, 0xffaa66, 0xaa88ff, 0x66ccff];
+        const randomPhrases = [
+            "Hey there! ✨", "Let's explore!", "Love this world~", "Anyone up for a dance?",
+            "So many stars!", "Vibe check passed ✅", "Anyone else feeling social?",
+            "The aura is amazing", "Wanna be friends?", "That's trippy!", "Peace! ✌️"
+        ];
+        
+        class SocialAvatar {
+            constructor(scene, name, colorHex, startPos) {
+                this.scene = scene;
+                this.name = name;
+                this.color = colorHex;
+                this.group = new THREE.Group();
+                this.position = startPos.clone();
+                this.group.position.copy(startPos);
+                this.targetPos = this.getRandomTarget();
+                this.speed = 0.9 + Math.random() * 0.6;
+                this.idleTimer = 0;
+                this.chatCooldown = 0;
+                this.currentBubble = null;
+                this.bubbleTimeout = null;
+                
+                // build body (stylized humanoid)
+                const bodyGeo = new THREE.CylinderGeometry(0.45, 0.45, 1.1, 8);
+                const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.1 });
+                this.body = new THREE.Mesh(bodyGeo, bodyMat);
+                this.body.position.y = 0.55;
+                this.body.castShadow = true;
+                this.body.receiveShadow = true;
+                this.group.add(this.body);
+                
+                // head
+                const headGeo = new THREE.SphereGeometry(0.45, 24, 24);
+                const headMat = new THREE.MeshStandardMaterial({ color: 0xffccaa, roughness: 0.2 });
+                this.head = new THREE.Mesh(headGeo, headMat);
+                this.head.position.y = 1.15;
+                this.head.castShadow = true;
+                this.group.add(this.head);
+                
+                // eyes
+                const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+                const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), eyeMat);
+                leftEye.position.set(-0.18, 1.28, 0.45);
+                leftEye.castShadow = true;
+                const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), eyeMat);
+                rightEye.position.set(0.18, 1.28, 0.45);
+                rightEye.castShadow = true;
+                const pupilMat = new THREE.MeshStandardMaterial({ color: 0x000000 });
+                const leftPupil = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 16), pupilMat);
+                leftPupil.position.set(-0.18, 1.26, 0.52);
+                const rightPupil = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 16), pupilMat);
+                rightPupil.position.set(0.18, 1.26, 0.52);
+                this.group.add(leftEye, rightEye, leftPupil, rightPupil);
+                
+                // hair accessory (tiny hat)
+                const hairMat = new THREE.MeshStandardMaterial({ color: 0x6b4c3b });
+                const hair = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 0.2, 6), hairMat);
+                hair.position.y = 1.55;
+                this.group.add(hair);
+                
+                // Name Tag (CSS2D)
+                const nameDiv = document.createElement('div');
+                nameDiv.textContent = this.name;
+                nameDiv.style.backgroundColor = 'rgba(0,0,0,0.7)';
+                nameDiv.style.color = '#fff';
+                nameDiv.style.padding = '4px 12px';
+                nameDiv.style.borderRadius = '20px';
+                nameDiv.style.fontSize = '13px';
+                nameDiv.style.fontWeight = 'bold';
+                nameDiv.style.border = `1px solid ${new THREE.Color(colorHex).getStyle()}`;
+                nameDiv.style.backdropFilter = 'blur(4px)';
+                nameDiv.style.fontFamily = 'sans-serif';
+                nameDiv.style.whiteSpace = 'nowrap';
+                this.nameTag = new CSS2DObject(nameDiv);
+                this.nameTag.position.set(0, 1.8, 0);
+                this.group.add(this.nameTag);
+                
+                this.scene.add(this.group);
+            }
+            
+            getRandomTarget() {
+                const margin = 12;
+                return new THREE.Vector3(
+                    (Math.random() - 0.5) * margin * 2,
+                    0,
+                    (Math.random() - 0.5) * margin * 2
+                );
+            }
+            
+            update(deltaTime) {
+                if (!this.group) return;
+                // movement towards target
+                const dir = new THREE.Vector3().subVectors(this.targetPos, this.group.position);
+                const distance = dir.length();
+                if (distance < 0.4) {
+                    this.targetPos = this.getRandomTarget();
+                } else {
+                    dir.normalize();
+                    const move = dir.clone().multiplyScalar(this.speed * deltaTime);
+                    let newPos = this.group.position.clone().add(move);
+                    // boundary limit
+                    newPos.x = Math.min(13, Math.max(-13, newPos.x));
+                    newPos.z = Math.min(13, Math.max(-13, newPos.z));
+                    this.group.position.copy(newPos);
+                    // rotation facing movement direction
+                    if (move.x !== 0 || move.z !== 0) {
+                        const angle = Math.atan2(move.x, move.z);
+                        this.group.rotation.y = angle;
+                    }
+                }
+                
+                // idle bob / gentle floating (optional)
+                const time = Date.now() * 0.005;
+                this.head.position.y = 1.15 + Math.sin(time) * 0.008;
+                
+                // random chat generation
+                if (this.chatCooldown <= 0 && Math.random() < 0.008) {
+                    const randomMsg = randomPhrases[Math.floor(Math.random() * randomPhrases.length)];
+                    this.say(randomMsg);
+                    this.chatCooldown = 5 + Math.random() * 7;
+                } else if (this.chatCooldown > 0) {
+                    this.chatCooldown -= deltaTime;
+                }
+            }
+            
+            say(message) {
+                // show bubble using CSS2D
+                if (this.currentBubble) {
+                    this.group.remove(this.currentBubble);
+                    if (this.bubbleTimeout) clearTimeout(this.bubbleTimeout);
+                }
+                const bubbleDiv = document.createElement('div');
+                bubbleDiv.textContent = message;
+                bubbleDiv.style.backgroundColor = 'rgba(20,20,40,0.9)';
+                bubbleDiv.style.color = '#f0f0f0';
+                bubbleDiv.style.padding = '6px 14px';
+                bubbleDiv.style.borderRadius = '24px';
+                bubbleDiv.style.maxWidth = '180px';
+                bubbleDiv.style.fontSize = '12px';
+                bubbleDiv.style.border = '1px solid #88aaff';
+                bubbleDiv.style.backdropFilter = 'blur(8px)';
+                bubbleDiv.style.boxShadow = '0 2px 10px rgba(0,0,0,0.3)';
+                bubbleDiv.style.whiteSpace = 'normal';
+                bubbleDiv.style.wordBreak = 'break-word';
+                bubbleDiv.style.textAlign = 'center';
+                bubbleDiv.style.animation = 'fadeBubble 3s ease forwards';
+                const bubbleObj = new CSS2DObject(bubbleDiv);
+                bubbleObj.position.set(0, 2.1, 0);
+                this.group.add(bubbleObj);
+                this.currentBubble = bubbleObj;
+                this.bubbleTimeout = setTimeout(() => {
+                    if (this.currentBubble) this.group.remove(this.currentBubble);
+                    this.currentBubble = null;
+                }, 3000);
+                // add to chat log
+                addChatMessage(this.name, message, false, 'other');
+            }
+        }
+        
+        // Create AI avatars
+        const avatars = [];
+        const startPositions = [
+            new THREE.Vector3(3, 0, 3), new THREE.Vector3(-2.5, 0, -3), new THREE.Vector3(4, 0, -2),
+            new THREE.Vector3(-3, 0, 2.5), new THREE.Vector3(0, 0, -4.5)
+        ];
+        for (let i = 0; i < 5; i++) {
+            const avatar = new SocialAvatar(scene, avatarNames[i], colors[i % colors.length], startPositions[i]);
+            avatars.push(avatar);
+        }
+        
+        // --- Player First Person Controls (PointerLock + WASD) ---
+        const keyState = { w: false, s: false, a: false, d: false };
+        let moveSpeed = 5.2;
+        let yaw = -Math.PI / 4;   // initial angle
+        let pitch = 0;
+        let mouseLocked = false;
+        
+        // set initial camera orientation
+        camera.rotation.order = 'YXZ';
+        
+        function updateCameraRotation() {
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = yaw;
+            camera.rotation.x = pitch;
+        }
+        updateCameraRotation();
+        
+        // movement handling
+        function handleMovement(deltaTime) {
+            const actualSpeed = moveSpeed * deltaTime;
+            const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+            forward.y = 0;
+            forward.normalize();
+            right.y = 0;
+            right.normalize();
+            let moveDelta = new THREE.Vector3(0, 0, 0);
+            if (keyState.w) moveDelta.add(forward);
+            if (keyState.s) moveDelta.sub(forward);
+            if (keyState.d) moveDelta.add(right);
+            if (keyState.a) moveDelta.sub(right);
+            moveDelta.multiplyScalar(actualSpeed);
+            let newX = player.position.x + moveDelta.x;
+            let newZ = player.position.z + moveDelta.z;
+            // boundary collision
+            newX = Math.min(13.5, Math.max(-13.5, newX));
+            newZ = Math.min(13.5, Math.max(-13.5, newZ));
+            player.position.x = newX;
+            player.position.z = newZ;
+        }
+        
+        // mouse look
+        document.addEventListener('click', () => {
+            if (!mouseLocked) {
+                renderer.domElement.requestPointerLock();
+            }
+        });
+        
+        document.addEventListener('pointerlockchange', lockChange);
+        document.addEventListener('mozpointerlockchange', lockChange);
+        
+        function lockChange() {
+            if (document.pointerLockElement === renderer.domElement) {
+                mouseLocked = true;
+                document.getElementById('lockStatus').innerHTML = '🔒 Mouse Locked | WASD move';
+                document.getElementById('lockStatus').style.background = 'rgba(0,0,0,0.7)';
+                document.addEventListener('mousemove', onMouseMove);
+            } else {
+                mouseLocked = false;
+                document.getElementById('lockStatus').innerHTML = '🔓 Click to Lock & Move (WASD)';
+                document.removeEventListener('mousemove', onMouseMove);
+            }
+        }
+        
+        function onMouseMove(e) {
+            if (!mouseLocked) return;
+            const sensitivity = 0.002;
+            yaw -= e.movementX * sensitivity;
+            pitch -= e.movementY * sensitivity;
+            // clamp pitch to avoid gimbal lock
+            pitch = Math.max(-Math.PI / 2.4, Math.min(Math.PI / 2.4, pitch));
+            updateCameraRotation();
+        }
+        
+        // keyboard listeners
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'w') keyState.w = true;
+            if (key === 's') keyState.s = true;
+            if (key === 'a') keyState.a = true;
+            if (key === 'd') keyState.d = true;
+            if (key === 'enter' && document.activeElement !== chatInput) {
+                e.preventDefault();
+                chatInput.focus();
+            }
+            if (key === 'escape' && mouseLocked) {
+                document.exitPointerLock();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'w') keyState.w = false;
+            if (key === 's') keyState.s = false;
+            if (key === 'a') keyState.a = false;
+            if (key === 'd') keyState.d = false;
+        });
+        
+        // --- Chat Sending (User) ---
+        const chatInput = document.getElementById('chatInput');
+        const sendBtn = document.getElementById('sendBtn');
+        function sendUserMessage() {
+            const msg = chatInput.value.trim();
+            if (msg === "") return;
+            addChatMessage("You", msg, false, 'you');
+            chatInput.value = "";
+            // (optional) simulate some AI reaction: random chance an avatar replies to user
+            if (avatars.length > 0 && Math.random() < 0.5) {
+                const randomAvatar = avatars[Math.floor(Math.random() * avatars.length)];
+                const replyOptions = ["Hey " + msg.slice(0,20), "Nice!", "Cool~", "Same!", "👀", "Interesting..."];
+                const reply = replyOptions[Math.floor(Math.random() * replyOptions.length)];
+                setTimeout(() => {
+                    randomAvatar.say(reply);
+                }, 600);
+            }
+            chatInput.blur();
+        }
+        sendBtn.addEventListener('click', sendUserMessage);
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                sendUserMessage();
+            }
+        });
+        
+        // --- Animation Loop ---
+        let lastTime = performance.now();
+        
+        // animate a few floating particles
+        const floatingOrbs = [];
+        for (let i = 0; i < 60; i++) {
+            const orb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshStandardMaterial({ color: 0x77ccff, emissive: 0x2266aa }));
+            orb.userData = { speedX: (Math.random() - 0.5) * 0.5, speedZ: (Math.random() - 0.5) * 0.5, yOffset: Math.random() * Math.PI * 2 };
+            orb.position.set((Math.random() - 0.5) * 28, Math.random() * 3, (Math.random() - 0.5) * 28);
+            scene.add(orb);
+            floatingOrbs.push(orb);
+        }
+        
+        function animate() {
+            const now = performance.now();
+            let delta = Math.min(0.033, (now - lastTime) / 1000);
+            lastTime = now;
+            if (delta < 0.005) delta = 0.016;
+            
+            // player movement
+            handleMovement(delta);
+            
+            // update AI avatars
+            for (let avatar of avatars) {
+                avatar.update(delta);
+            }
+            
+            // animate floating orbs & particles
+            floatingOrbs.forEach(orb => {
+                orb.position.x += orb.userData.speedX * delta;
+                orb.position.z += orb.userData.speedZ * delta;
+                if (Math.abs(orb.position.x) > 15) orb.userData.speedX *= -1;
+                if (Math.abs(orb.position.z) > 15) orb.userData.speedZ *= -1;
+                orb.position.y = 0.8 + Math.sin(Date.now() * 0.003 + orb.userData.yOffset) * 0.4;
+            });
+            
+            // rotate rim light slowly
+            rimLight.position.x = -3 + Math.sin(Date.now() * 0.2) * 1;
+            
+            // render
+            renderer.render(scene, camera);
+            labelRenderer.render(scene, camera);
+            requestAnimationFrame(animate);
+        }
+        
+        // resize handler
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // small intro cinematic message
+        setTimeout(() => {
+            addChatMessage("System", "Avatars are walking around! Type something to chat 💬", true);
+        }, 1000);
+        
+        animate();
+    </script>
+</body>
+</html>

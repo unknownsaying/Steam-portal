@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>VRChat Survival · Infinite World | Air · Sun · Food · Water</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', 'Inter', system-ui, sans-serif;
+        }
+        /* Main UI overlay - survival stats + chat */
+        .stats-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(12px);
+            border-radius: 20px;
+            padding: 12px 20px;
+            border: 1px solid rgba(255,255,255,0.25);
+            color: white;
+            font-weight: 500;
+            font-size: 14px;
+            min-width: 180px;
+            text-align: left;
+            z-index: 20;
+            font-family: monospace;
+            letter-spacing: 0.5px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            pointer-events: none;
+        }
+        .stat {
+            margin: 6px 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .stat-label {
+            width: 50px;
+            font-weight: bold;
+            text-shadow: 0 0 3px black;
+        }
+        .stat-bar-bg {
+            flex: 1;
+            height: 8px;
+            background: rgba(30,30,40,0.8);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .stat-bar {
+            height: 100%;
+            width: 100%;
+            border-radius: 10px;
+            transition: width 0.2s ease;
+        }
+        .food-bar { background: #ff8c5a; box-shadow: 0 0 4px #ffaa66; }
+        .water-bar { background: #5aa9ff; box-shadow: 0 0 4px #88ccff; }
+        .air-bar { background: #aaffdd; box-shadow: 0 0 4px #ccffdd; }
+        .stat-value {
+            width: 38px;
+            text-align: right;
+            font-size: 12px;
+        }
+        .sun-icon {
+            margin-top: 8px;
+            font-size: 12px;
+            text-align: center;
+            border-top: 1px solid rgba(255,255,255,0.3);
+            padding-top: 6px;
+        }
+        .warning {
+            color: #ffaa77;
+            font-size: 11px;
+            text-align: center;
+            margin-top: 5px;
+        }
+        .chat-panel {
+            pointer-events: auto;
+            width: 320px;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(8px);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .chat-messages {
+            height: 220px;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 13px;
+            color: #f0f0f0;
+            scroll-behavior: smooth;
+        }
+        .chat-messages .system { color: #aaa; font-style: italic; }
+        .chat-messages .you { color: #7bc5ff; font-weight: 500; }
+        .chat-messages .other { color: #ffd966; }
+        .chat-input-area {
+            display: flex;
+            border-top: 1px solid rgba(255,255,255,0.2);
+            background: rgba(0,0,0,0.6);
+        }
+        .chat-input-area input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            padding: 10px;
+            color: white;
+            font-size: 13px;
+            outline: none;
+        }
+        .chat-input-area button {
+            background: rgba(255,255,255,0.15);
+            border: none;
+            color: white;
+            padding: 0 14px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .controls-hint {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(4px);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 11px;
+            color: #ccc;
+            font-family: monospace;
+            pointer-events: none;
+            z-index: 20;
+        }
+        .lock-status {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.6);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 11px;
+            color: white;
+            pointer-events: none;
+            z-index: 20;
+        }
+        @keyframes fadeBubble {
+            0% { opacity: 0; transform: translateY(5px); }
+            15% { opacity: 1; transform: translateY(0); }
+            85% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-8px); }
+        }
+        .resource-label {
+            font-size: 11px;
+            font-weight: bold;
+            text-shadow: 0 0 4px black;
+        }
+    </style>
+</head>
+<body>
+    <div class="lock-status" id="lockStatus">🔓 Click to Lock & Move (WASD)</div>
+    <div class="controls-hint">🌍 INFINITE WORLD | ☀️ Day/Night Cycle | 🍎 Collect Food/Water | 💬 Chat with AI</div>
+    <div class="stats-panel" id="statsPanel">
+        <div class="stat"><span class="stat-label">🍎 FOOD</span><div class="stat-bar-bg"><div class="stat-bar food-bar" id="foodBar" style="width: 100%"></div></div><span id="foodVal" class="stat-value">100</span></div>
+        <div class="stat"><span class="stat-label">💧 WATER</span><div class="stat-bar-bg"><div class="stat-bar water-bar" id="waterBar" style="width: 100%"></div></div><span id="waterVal" class="stat-value">100</span></div>
+        <div class="stat"><span class="stat-label">🌬️ AIR</span><div class="stat-bar-bg"><div class="stat-bar air-bar" id="airBar" style="width: 100%"></div></div><span id="airVal" class="stat-value">∞</span></div>
+        <div class="sun-icon" id="sunStatus">☀️ DAYTIME · FULL SUN</div>
+        <div class="warning" id="warningMsg">✨ Collect glowing orbs: 🔴 Food | 💧 Water</div>
+    </div>
+
+    <div style="position: fixed; bottom: 20px; right: 20px; z-index: 20; pointer-events: none;">
+        <div class="chat-panel" style="pointer-events: auto;">
+            <div class="chat-messages" id="chatMessages">
+                <div class="system">✨ INFINITE VRChat SURVIVAL ✨</div>
+                <div class="system">🌅 No boundaries — explore forever</div>
+                <div class="system">☀️ Sun rotates (day/night) | 🍎 Food/Water drain slowly</div>
+                <div class="system">💧 Walk over blue orbs for water, red orbs for food</div>
+            </div>
+            <div class="chat-input-area">
+                <input type="text" id="chatInput" placeholder="Say something... (Enter)" autocomplete="off">
+                <button id="sendBtn">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+        // --- setup scene (infinite world vibe) ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x071a3b);
+        scene.fog = new THREE.FogExp2(0x071a3b, 0.003); // gentle fog for depth
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        const labelRenderer = new CSS2DRenderer();
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.domElement.style.position = 'absolute';
+        labelRenderer.domElement.style.top = '0px';
+        labelRenderer.domElement.style.left = '0px';
+        labelRenderer.domElement.style.pointerEvents = 'none';
+        document.body.appendChild(labelRenderer.domElement);
+
+        // --- Player (first person) ---
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const player = new THREE.Object3D();
+        player.position.set(0, 0.8, 0);
+        scene.add(player);
+        camera.position.set(0, 1.6, 0);
+        player.add(camera);
+        
+        // --- NO BOUNDARY: movement will be free, no clamping ---
+        let moveSpeed = 6.2;
+        let yaw = -Math.PI / 4;
+        let pitch = 0;
+        let mouseLocked = false;
+        const keyState = { w: false, s: false, a: false, d: false };
+        
+        // --- Survival Stats ---
+        let food = 80;
+        let water = 80;
+        let air = 100;   // always breathable, never decreases (provided by environment)
+        let lastStatTime = performance.now();
+        
+        function updateStatsUI() {
+            document.getElementById('foodBar').style.width = `${Math.max(0, food)}%`;
+            document.getElementById('waterBar').style.width = `${Math.max(0, water)}%`;
+            document.getElementById('foodVal').innerText = Math.floor(food);
+            document.getElementById('waterVal').innerText = Math.floor(water);
+            document.getElementById('airVal').innerHTML = '∞';
+            if (food <= 20) document.getElementById('warningMsg').innerHTML = '⚠️ HUNGRY! Find 🔴 red orbs!';
+            else if (water <= 20) document.getElementById('warningMsg').innerHTML = '⚠️ THIRSTY! Find 💧 blue orbs!';
+            else document.getElementById('warningMsg').innerHTML = '✨ Explore · Collect food/water orbs ✨';
+        }
+        
+        function decreaseStats(deltaSec) {
+            // drain slowly: 3% per minute -> 0.05% per sec
+            food = Math.max(0, food - deltaSec * 0.65);
+            water = Math.max(0, water - deltaSec * 0.7);
+            if (food <= 0) addSystemMessage("You are starving! Find food quickly!");
+            if (water <= 0) addSystemMessage("You are dehydrated! Drink water!");
+            updateStatsUI();
+        }
+        
+        function addFood(amount) {
+            food = Math.min(100, food + amount);
+            updateStatsUI();
+            addSystemMessage(`+${amount} Food 🍎`, true);
+        }
+        function addWater(amount) {
+            water = Math.min(100, water + amount);
+            updateStatsUI();
+            addSystemMessage(`+${amount} Water 💧`, true);
+        }
+        
+        // --- chat helpers ---
+        const chatContainer = document.getElementById('chatMessages');
+        function addSystemMessage(msg, isShort = false) {
+            const div = document.createElement('div');
+            div.className = 'system';
+            div.innerHTML = `✨ ${msg}`;
+            chatContainer.appendChild(div);
+            div.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            if (chatContainer.children.length > 55) chatContainer.removeChild(chatContainer.firstChild);
+        }
+        function addChatMessage(sender, message, isSystem = false, senderType = 'other') {
+            const msgDiv = document.createElement('div');
+            if (isSystem) {
+                msgDiv.className = 'system';
+                msgDiv.innerHTML = `✨ ${message}`;
+            } else {
+                msgDiv.className = senderType === 'you' ? 'you' : 'other';
+                msgDiv.innerHTML = `<strong>${sender}:</strong> ${message}`;
+            }
+            chatContainer.appendChild(msgDiv);
+            msgDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            while (chatContainer.children.length > 60) chatContainer.removeChild(chatContainer.firstChild);
+        }
+        
+        // --- DAY/NIGHT CYCLE (sun) ---
+        const sunLight = new THREE.DirectionalLight(0xffeedd, 1.2);
+        sunLight.position.set(20, 30, 10);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 1024;
+        sunLight.shadow.mapSize.height = 1024;
+        sunLight.shadow.camera.near = 0.5;
+        sunLight.shadow.camera.far = 60;
+        sunLight.shadow.camera.left = -15;
+        sunLight.shadow.camera.right = 15;
+        sunLight.shadow.camera.top = 15;
+        sunLight.shadow.camera.bottom = -15;
+        scene.add(sunLight);
+        
+        const ambientLight = new THREE.AmbientLight(0x404060, 0.65);
+        scene.add(ambientLight);
+        const fillLight = new THREE.PointLight(0x4466aa, 0.4);
+        fillLight.position.set(0, 5, 0);
+        scene.add(fillLight);
+        
+        let cycleAngle = 0; // radians
+        let daySpeed = 0.003; // full cycle ~ 35 min? but for demo ~ 0.003 is decent
+        
+        function updateSunCycle(delta) {
+            cycleAngle += daySpeed * delta;
+            if (cycleAngle > Math.PI * 2) cycleAngle -= Math.PI * 2;
+            const radius = 38;
+            const height = 24;
+            const x = Math.sin(cycleAngle) * radius;
+            const z = Math.cos(cycleAngle) * radius;
+            const y = Math.sin(cycleAngle) * height + 5;
+            sunLight.position.set(x, y, z);
+            // intensity based on y height (night)
+            let intensity = Math.max(0.15, Math.min(1.3, (y + 2) / 28));
+            sunLight.intensity = intensity;
+            ambientLight.intensity = 0.4 + intensity * 0.3;
+            // sky color shift
+            const skyHue = 0x071a3b + Math.floor(intensity * 0x334455);
+            scene.background.setHSL(0.6, 0.5, 0.08 + intensity * 0.12);
+            // UI indicator
+            const isDay = intensity > 0.6;
+            const sunIconDiv = document.getElementById('sunStatus');
+            if (isDay) sunIconDiv.innerHTML = `☀️ DAYTIME · Sun high ${Math.floor(intensity*100)}%`;
+            else sunIconDiv.innerHTML = `🌙 NIGHT · Stars shimmer ✨`;
+        }
+        
+        // --- INFINITE TERRAIN & ENVIRONMENT (large scaled) ---
+        // ground plane huge (no boundaries)
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x3c5a3a, roughness: 0.8, metalness: 0.05 });
+        const hugeGround = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), groundMat);
+        hugeGround.rotation.x = -Math.PI / 2;
+        hugeGround.position.y = -0.2;
+        hugeGround.receiveShadow = true;
+        scene.add(hugeGround);
+        
+        // grid helper (massive)
+        const gridHelper = new THREE.GridHelper(500, 80, 0xaaccaa, 0x557755);
+        gridHelper.position.y = -0.15;
+        gridHelper.material.transparent = true;
+        gridHelper.material.opacity = 0.35;
+        scene.add(gridHelper);
+        
+        // Water plane (large lake / ocean like)
+        const waterGeometry = new THREE.PlaneGeometry(400, 400);
+        const waterMat = new THREE.MeshStandardMaterial({ color: 0x3a86ff, emissive: 0x004466, roughness: 0.3, metalness: 0.9, transparent: true, opacity: 0.75 });
+        const waterPlane = new THREE.Mesh(waterGeometry, waterMat);
+        waterPlane.rotation.x = -Math.PI / 2;
+        waterPlane.position.y = -0.15;
+        waterPlane.receiveShadow = true;
+        scene.add(waterPlane);
+        
+        // decorative trees / nature (simple cylinders)
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8B5A2B });
+        const foliageMat = new THREE.MeshStandardMaterial({ color: 0x5c9e3e });
+        for (let i = 0; i < 280; i++) {
+            const treeGroup = new THREE.Group();
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 1.2, 5), trunkMat);
+            trunk.position.y = 0.6;
+            trunk.castShadow = true;
+            const foliage = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.0, 8), foliageMat);
+            foliage.position.y = 1.25;
+            foliage.castShadow = true;
+            treeGroup.add(trunk, foliage);
+            const angle = Math.random() * Math.PI * 2;
+            const rad = 35 + Math.random() * 180;
+            treeGroup.position.x = Math.cos(angle) * rad * (Math.random() > 0.5 ? 1 : -1);
+            treeGroup.position.z = Math.sin(angle) * rad * (Math.random() > 0.5 ? 1 : -1);
+            treeGroup.position.y = -0.1;
+            scene.add(treeGroup);
+        }
+        
+        // --- RESOURCE SYSTEM: FOOD (red orbs) & WATER (blue orbs) ---
+        class Collectible {
+            constructor(scene, type, position) {
+                this.scene = scene;
+                this.type = type; // 'food' or 'water'
+                this.mesh = null;
+                this.label = null;
+                this.position = position.clone();
+                this.active = true;
+                const color = type === 'food' ? 0xff4d4d : 0x4d9eff;
+                const geometry = new THREE.SphereGeometry(0.38, 24, 24);
+                const material = new THREE.MeshStandardMaterial({ color: color, emissive: type === 'food' ? 0x441111 : 0x004466, emissiveIntensity: 0.5 });
+                this.mesh = new THREE.Mesh(geometry, material);
+                this.mesh.position.copy(position);
+                this.mesh.castShadow = true;
+                scene.add(this.mesh);
+                // small floating CSS label
+                const div = document.createElement('div');
+                div.textContent = type === 'food' ? '🍎 FOOD' : '💧 WATER';
+                div.style.backgroundColor = 'rgba(0,0,0,0.6)';
+                div.style.color = '#fff';
+                div.style.fontSize = '10px';
+                div.style.padding = '2px 6px';
+                div.style.borderRadius = '12px';
+                div.style.fontWeight = 'bold';
+                this.label = new CSS2DObject(div);
+                this.label.position.copy(position.clone().add(new THREE.Vector3(0, 0.65, 0)));
+                scene.add(this.label);
+            }
+            updateAnimation(delta) {
+                if (!this.active) return;
+                const time = Date.now() * 0.005;
+                this.mesh.position.y = this.position.y + Math.sin(time) * 0.08;
+                this.label.position.y = this.position.y + 0.85 + Math.sin(time) * 0.05;
+                this.mesh.rotation.y += 0.02;
+            }
+            collect(playerPos) {
+                if (!this.active) return false;
+                const dist = this.mesh.position.distanceTo(playerPos);
+                if (dist < 1.3) {
+                    this.active = false;
+                    this.scene.remove(this.mesh);
+                    this.scene.remove(this.label);
+                    if (this.type === 'food') addFood(18);
+                    else addWater(18);
+                    return true;
+                }
+                return false;
+            }
+        }
+        
+        // generate 120 collectibles across wide area (no boundaries)
+        let resources = [];
+        const resourceCount = 130;
+        for (let i = 0; i < resourceCount; i++) {
+            const type = Math.random() > 0.55 ? 'food' : 'water';
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 20 + Math.random() * 130;
+            const x = Math.cos(angle) * radius * (Math.random() > 0.5 ? 1 : -1);
+            const z = Math.sin(angle) * radius * (Math.random() > 0.5 ? 1 : -1);
+            const pos = new THREE.Vector3(x, 0.15, z);
+            const res = new Collectible(scene, type, pos);
+            resources.push(res);
+        }
+        
+        // respawn system: if player collects many, respawn new one at far edge
+        function respawnCollectible(oldRes) {
+            const type = Math.random() > 0.5 ? 'food' : 'water';
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 45 + Math.random() * 140;
+            const x = Math.cos(angle) * radius * (Math.random() > 0.5 ? 1 : -1);
+            const z = Math.sin(angle) * radius * (Math.random() > 0.5 ? 1 : -1);
+            const newPos = new THREE.Vector3(x, 0.15, z);
+            const newRes = new Collectible(scene, type, newPos);
+            const index = resources.indexOf(oldRes);
+            if (index !== -1) resources[index] = newRes;
+            else resources.push(newRes);
+        }
+        
+        // --- SOCIAL AVATARS (AI) same style as original but infinite world ---
+        const avatarNames = ["☆Luna☆", "NeonRider", "Kuma_Cafe", "VoidWalker", "MochiBun", "PixelWitch"];
+        const colors = [0xff66aa, 0x66ffcc, 0xffaa66, 0xaa88ff, 0x66ccff, 0xdd99ff];
+        const randomPhrases = ["Hey! 🍎", "Love the endless world", "Have you found water?", "The sun cycle is cool", "Collect orbs!", "Let's survive together", "No boundaries! ✨"];
+        
+        class SocialAvatar {
+            constructor(scene, name, colorHex, startPos) {
+                this.scene = scene;
+                this.name = name;
+                this.group = new THREE.Group();
+                this.group.position.copy(startPos);
+                this.targetPos = this.getRandomTarget();
+                this.speed = 0.85 + Math.random() * 0.7;
+                this.chatCooldown = 0;
+                this.currentBubble = null;
+                this.bubbleTimeout = null;
+                const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3 });
+                const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.1, 8), bodyMat);
+                body.position.y = 0.55;
+                body.castShadow = true;
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 24), new THREE.MeshStandardMaterial({ color: 0xffccaa }));
+                head.position.y = 1.15;
+                const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+                eyeL.position.set(-0.18, 1.28, 0.45);
+                const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+                eyeR.position.set(0.18, 1.28, 0.45);
+                this.group.add(body, head, eyeL, eyeR);
+                const nameDiv = document.createElement('div');
+                nameDiv.textContent = this.name;
+                nameDiv.style.backgroundColor = 'rgba(0,0,0,0.7)';
+                nameDiv.style.color = '#fff';
+                nameDiv.style.padding = '4px 12px';
+                nameDiv.style.borderRadius = '20px';
+                nameDiv.style.fontSize = '12px';
+                nameDiv.style.border = `1px solid ${new THREE.Color(colorHex).getStyle()}`;
+                this.nameTag = new CSS2DObject(nameDiv);
+                this.nameTag.position.set(0, 1.8, 0);
+                this.group.add(this.nameTag);
+                this.scene.add(this.group);
+            }
+            getRandomTarget() {
+                const range = 90;
+                return new THREE.Vector3((Math.random() - 0.5) * range * 2, 0, (Math.random() - 0.5) * range * 2);
+            }
+            update(delta) {
+                if (!this.group) return;
+                const dir = new THREE.Vector3().subVectors(this.targetPos, this.group.position);
+                const dist = dir.length();
+                if (dist < 1.2) this.targetPos = this.getRandomTarget();
+                else {
+                    dir.normalize();
+                    const move = dir.multiplyScalar(this.speed * delta);
+                    this.group.position.add(move);
+                    if (move.x !== 0 || move.z !== 0) this.group.rotation.y = Math.atan2(move.x, move.z);
+                }
+                if (this.chatCooldown <= 0 && Math.random() < 0.006) {
+                    const msg = randomPhrases[Math.floor(Math.random() * randomPhrases.length)];
+                    this.say(msg);
+                    this.chatCooldown = 6 + Math.random() * 5;
+                } else if (this.chatCooldown > 0) this.chatCooldown -= delta;
+            }
+            say(message) {
+                if (this.currentBubble) this.group.remove(this.currentBubble);
+                const bubbleDiv = document.createElement('div');
+                bubbleDiv.textContent = message;
+                bubbleDiv.style.backgroundColor = 'rgba(0,0,0,0.85)';
+                bubbleDiv.style.color = '#f0f0f0';
+                bubbleDiv.style.padding = '5px 12px';
+                bubbleDiv.style.borderRadius = '24px';
+                bubbleDiv.style.fontSize = '11px';
+                bubbleDiv.style.border = '1px solid #88aaff';
+                bubbleDiv.style.animation = 'fadeBubble 3s ease forwards';
+                const bubbleObj = new CSS2DObject(bubbleDiv);
+                bubbleObj.position.set(0, 2.2, 0);
+                this.group.add(bubbleObj);
+                this.currentBubble = bubbleObj;
+                setTimeout(() => { if(this.currentBubble) this.group.remove(this.currentBubble); this.currentBubble = null; }, 2800);
+                addChatMessage(this.name, message, false, 'other');
+            }
+        }
+        
+        const avatars = [];
+        const startPositions = [
+            new THREE.Vector3(12, 0, 8), new THREE.Vector3(-8, 0, -10), new THREE.Vector3(15, 0, -5),
+            new THREE.Vector3(-12, 0, 9), new THREE.Vector3(5, 0, -16), new THREE.Vector3(-4, 0, 18)
+        ];
+        for (let i = 0; i < 6; i++) {
+            avatars.push(new SocialAvatar(scene, avatarNames[i], colors[i % colors.length], startPositions[i]));
+        }
+        
+        // --- Controls & camera ---
+        function updateCameraRotation() {
+            camera.rotation.order = 'YXZ';
+            camera.rotation.y = yaw;
+            camera.rotation.x = pitch;
+        }
+        updateCameraRotation();
+        document.addEventListener('click', () => { if (!mouseLocked) renderer.domElement.requestPointerLock(); });
+        document.addEventListener('pointerlockchange', () => {
+            mouseLocked = document.pointerLockElement === renderer.domElement;
+            document.getElementById('lockStatus').innerHTML = mouseLocked ? '🔒 Free Movement | INFINITE WORLD' : '🔓 Click to Lock & Move';
+            if (mouseLocked) document.addEventListener('mousemove', onMouseMove);
+            else document.removeEventListener('mousemove', onMouseMove);
+        });
+        function onMouseMove(e) {
+            if (!mouseLocked) return;
+            yaw -= e.movementX * 0.002;
+            pitch -= e.movementY * 0.002;
+            pitch = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, pitch));
+            updateCameraRotation();
+        }
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if (k === 'w') keyState.w = true;
+            if (k === 's') keyState.s = true;
+            if (k === 'a') keyState.a = true;
+            if (k === 'd') keyState.d = true;
+            if (k === 'enter' && document.activeElement !== chatInput) { e.preventDefault(); chatInput.focus(); }
+            if (k === 'escape' && mouseLocked) document.exitPointerLock();
+        });
+        window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if (k === 'w') keyState.w = false; if (k === 's') keyState.s = false; if (k === 'a') keyState.a = false; if (k === 'd') keyState.d = false; });
+        
+        function handleMovement(delta) {
+            const speed = moveSpeed * delta;
+            const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+            forward.y = 0; forward.normalize();
+            right.y = 0; right.normalize();
+            let move = new THREE.Vector3(0,0,0);
+            if (keyState.w) move.add(forward);
+            if (keyState.s) move.sub(forward);
+            if (keyState.d) move.add(right);
+            if (keyState.a) move.sub(right);
+            move.multiplyScalar(speed);
+            player.position.x += move.x;
+            player.position.z += move.z;
+            // NO BOUNDARY: player can walk infinitely across the huge plane
+        }
+        
+        // --- chat send ---
+        const chatInput = document.getElementById('chatInput');
+        const sendBtn = document.getElementById('sendBtn');
+        function sendUserMessage() {
+            const msg = chatInput.value.trim();
+            if (!msg) return;
+            addChatMessage("You", msg, false, 'you');
+            chatInput.value = "";
+            if (avatars.length && Math.random() < 0.45) {
+                const randAvatar = avatars[Math.floor(Math.random() * avatars.length)];
+                const replies = ["Nice!", "Same here", "Collect food!", "Sun is beautiful", "Endless vibes", "👀"];
+                setTimeout(() => randAvatar.say(replies[Math.floor(Math.random()*replies.length)]), 400);
+            }
+        }
+        sendBtn.addEventListener('click', sendUserMessage);
+        chatInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendUserMessage(); });
+        
+        // --- animation loop & collection, stats, respawn ---
+        let lastTime = performance.now();
+        function animate() {
+            const now = performance.now();
+            let delta = Math.min(0.033, (now - lastTime) / 1000);
+            lastTime = now;
+            handleMovement(delta);
+            updateSunCycle(delta);
+            decreaseStats(delta);
+            for (let av of avatars) av.update(delta);
+            // collect resources & respawn
+            for (let i = 0; i < resources.length; i++) {
+                const r = resources[i];
+                if (r.active !== false) {
+                    r.updateAnimation(delta);
+                    const collected = r.collect(player.position);
+                    if (collected) {
+                        respawnCollectible(r);
+                    }
+                }
+            }
+            renderer.render(scene, camera);
+            labelRenderer.render(scene, camera);
+            requestAnimationFrame(animate);
+        }
+        
+        addSystemMessage("🌞 Infinite world active: Sun cycle, food/water system ready!");
+        addSystemMessage("🍎 Move freely — no borders! Collect glowing orbs to survive.");
+        animate();
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
